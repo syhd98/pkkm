@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Konsol Super Admin — PKKM SaaS</title>
+  <link rel="stylesheet" href="/css/superadmin.css">
+  <script type="module" src="/js/superadmin.js"></script>
+</head>
+<body>
+  <div id="sa-loading" class="fullscreen-state">
+    <div class="state-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="panel-subtitle">Memverifikasi sesi Super Admin...</p>
+    </div>
+  </div>
+
+  <main id="sa-login" class="fullscreen-state hidden">
+    <section class="login-card" aria-labelledby="sa-login-heading">
+      <div class="login-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          <path d="m9 12 2 2 4-4"></path>
+        </svg>
+      </div>
+      <h1 id="sa-login-heading" class="login-title">Konsol Super Admin</h1>
+      <p class="login-subtitle">Masuk untuk mengelola madrasah pembeli, masa langganan, ekspor data, pemulihan periode, dan riwayat audit.</p>
+
+      <div id="sa-login-error" class="alert alert-error hidden" role="alert"></div>
+
+      <form id="sa-login-form" class="form-stack" novalidate>
+        <div class="field">
+          <label for="sa-username">Username Super Admin</label>
+          <input
+            id="sa-username"
+            name="username"
+            type="text"
+            class="input"
+            autocomplete="username"
+            placeholder="Masukkan username"
+            required
+          >
+        </div>
+        <div class="field">
+          <label for="sa-password">Password</label>
+          <input
+            id="sa-password"
+            name="password"
+            type="password"
+            class="input"
+            autocomplete="current-password"
+            placeholder="Masukkan password"
+            required
+          >
+        </div>
+        <button id="sa-login-submit" type="submit" class="btn btn-primary">Masuk ke Konsol</button>
+      </form>
+
+      <div class="login-footer-link">
+        <a href="/">Kembali ke Beranda PKKM SaaS</a>
+      </div>
+    </section>
+  </main>
+
+  <div id="sa-app" class="sa-shell hidden">
+    <header class="sa-topbar">
+      <div class="sa-topbar-inner">
+        <div class="sa-brand">
+          <div class="sa-brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <path d="m9 12 2 2 4-4"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="sa-brand-title">Konsol Super Admin — PKKM SaaS</div>
+            <div class="sa-brand-sub">Manajemen Multi-Madrasah, Langganan, Audit &amp; Pemulihan Arsip</div>
+          </div>
+        </div>
+
+        <nav class="sa-nav" aria-label="Navigasi konsol super admin">
+          <button type="button" class="sa-nav-btn active" data-view="tenants">Daftar Madrasah</button>
+          <button type="button" class="sa-nav-btn" data-view="audit">Riwayat Audit Log</button>
+        </nav>
+
+        <div class="sa-account">
+          <div class="sa-admin-pill">
+            <span id="sa-admin-name" class="sa-admin-name"></span>
+            <span id="sa-admin-username" class="sa-admin-role"></span>
+          </div>
+          <button type="button" id="sa-logout-btn" class="btn btn-secondary">Keluar</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="sa-main">
+      <section id="sa-kpi-grid" class="kpi-grid" aria-label="Ringkasan statistik"></section>
+
+      <section id="sa-view-tenants" class="panel">
+        <div class="panel-header">
+          <div>
+            <h1 class="panel-title">Daftar Madrasah Pembeli (Tenant)</h1>
+            <p class="panel-subtitle">Kelola workspace madrasah, masa aktif langganan (Grace Mode), Google Drive, ekspor JSON, pemulihan periode, dan penghapusan permanen.</p>
+          </div>
+          <button type="button" id="sa-btn-add-tenant" class="btn btn-primary">+ Tambah Pembeli</button>
+        </div>
+
+        <div class="toolbar">
+          <form id="sa-tenant-search-form" class="toolbar-group">
+            <label class="sr-only" for="sa-tenant-search">Cari madrasah</label>
+            <input
+              id="sa-tenant-search"
+              type="search"
+              class="input input-search"
+              placeholder="Cari nama madrasah, slug, NPSN, atau NSM..."
+              autocomplete="off"
+            >
+            <label class="sr-only" for="sa-tenant-filter">Filter status</label>
+            <select id="sa-tenant-filter" class="select">
+              <option value="all">Semua Status</option>
+              <option value="active">Aktif &amp; Langganan Berlaku</option>
+              <option value="grace">Grace Mode (Langganan Berakhir)</option>
+              <option value="suspended">Ditangguhkan</option>
+            </select>
+            <button type="submit" class="btn btn-secondary">Cari</button>
+          </form>
+          <div class="toolbar-group">
+            <button type="button" id="sa-btn-refresh-tenants" class="btn btn-secondary">Muat Ulang</button>
+          </div>
+        </div>
+
+        <div id="sa-tenants-body" class="table-wrap"></div>
+      </section>
+
+      <section id="sa-view-audit" class="panel hidden">
+        <div class="panel-header">
+          <div>
+            <h1 class="panel-title">Riwayat Audit Log</h1>
+            <p class="panel-subtitle">Jejak aktivitas Super Admin dan Admin/Asesor madrasah lintas workspace.</p>
+          </div>
+          <button type="button" id="sa-btn-refresh-audit" class="btn btn-secondary">Muat Ulang Log</button>
+        </div>
+
+        <div class="toolbar">
+          <form id="sa-audit-filter-form" class="toolbar-group">
+            <label class="sr-only" for="sa-audit-tenant-select">Filter madrasah</label>
+            <select id="sa-audit-tenant-select" class="select">
+              <option value="">Semua Madrasah (Termasuk Global)</option>
+            </select>
+            <label class="sr-only" for="sa-audit-search">Cari log audit</label>
+            <input
+              id="sa-audit-search"
+              type="search"
+              class="input input-search"
+              placeholder="Cari aksi, aktor, target, atau detail..."
+              autocomplete="off"
+            >
+            <button type="submit" class="btn btn-secondary">Terapkan</button>
+            <button type="button" id="sa-audit-clear-btn" class="btn btn-secondary">Reset</button>
+          </form>
+        </div>
+
+        <div id="sa-audit-body" class="table-wrap"></div>
+
+        <div class="pagination-bar">
+          <span id="sa-audit-summary">Menampilkan log terbaru</span>
+          <div class="toolbar-group">
+            <button type="button" id="sa-audit-prev" class="btn btn-secondary btn-xs" disabled>Sebelumnya</button>
+            <button type="button" id="sa-audit-next" class="btn btn-secondary btn-xs" disabled>Berikutnya</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="sa-modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+  <div id="sa-toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

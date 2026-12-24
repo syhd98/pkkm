@@ -18,9 +18,12 @@ import {
   RepoError,
   createTenantWithInitialPeriodAndAdmin,
   deleteTenantPermanently,
+  getPeriod,
   getTenantById,
   getUserById,
   insertAuditLog,
+  listPeriods,
+  restorePeriod,
 } from "../db/tenantRepo.js";
 import {
   DUMMY_HASH_HEX,
@@ -216,7 +219,8 @@ export async function handleSuperListTenants(request, env) {
             p.year_label AS active_period_year_label, p.pkkm_mode AS active_period_mode,
             p.is_locked AS active_period_locked,
             (SELECT COUNT(*) FROM evidence_files ef WHERE ef.tenant_id = t.id) AS evidence_count,
-            (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id) AS user_count
+            (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id) AS user_count,
+            (SELECT COUNT(*) FROM assessment_periods dp WHERE dp.tenant_id = t.id AND dp.deleted_at IS NOT NULL) AS deleted_period_count
      FROM tenants t
      LEFT JOIN assessment_periods p
        ON p.tenant_id = t.id AND p.is_active = 1 AND p.deleted_at IS NULL
@@ -230,6 +234,7 @@ export async function handleSuperListTenants(request, env) {
     ...sanitizeTenant(row),
     evidenceCount: Number(row.evidence_count ?? 0),
     userCount: Number(row.user_count ?? 0),
+    deletedPeriodCount: Number(row.deleted_period_count ?? 0),
     activePeriod: row.active_period_id
       ? {
           id: row.active_period_id,
@@ -544,32 +549,86 @@ export async function handleSuperExportTenant(request, env, tenantId) {
   });
 }
 
+export async function handleSuperListTenantPeriods(request, env, tenantId) {
+  await requireSuperAdmin(request, env);
+  const tenant = await getTenantById(env.DB, tenantId);
+  if (!tenant) {
+    throw new RepoError("NOT_FOUND", "Tenant tidak ditemukan.", 404);
+  }
+  const periods = await listPeriods(env.DB, tenant.id, { includeDeleted: true });
+  return jsonResponse({ periods });
+}
+
+export async function handleSuperRestorePeriod(request, env, tenantId, periodId) {
+  const superAdmin = await requireSuperAdmin(request, env);
+  const tenant = await getTenantById(env.DB, tenantId);
+  if (!tenant) {
+    throw new RepoError("NOT_FOUND", "Tenant tidak ditemukan.", 404);
+  }
+  const existing = await getPeriod(env.DB, tenant.id, periodId, { includeDeleted: true });
+  if (!existing) {
+    throw new RepoError("NOT_FOUND", "Periode tidak ditemukan.", 404);
+  }
+
+  const wasDeleted = existing.deleted_at !== null;
+  const restored = await restorePeriod(env.DB, tenant.id, periodId);
+
+  if (wasDeleted) {
+    await insertAuditLog(env.DB, {
+      tenantId: tenant.id,
+      periodId: restored.id,
+      actorKind: "super_admin",
+      actorId: superAdmin.id,
+      actorLabel: superAdmin.display_name || superAdmin.username,
+      action: "period.restore",
+      targetType: "period",
+      targetId: restored.id,
+      details: {
+        label: restored.label,
+        year_label: restored.year_label,
+        pkkm_mode: restored.pkkm_mode,
+      },
+    });
+  }
+
+  return jsonResponse({ ok: true, period: restored });
+}
+
 export async function handleSuperAuditLogs(request, env) {
   await requireSuperAdmin(request, env);
   const url = new URL(request.url);
   const tenantId = (url.searchParams.get("tenantId") ?? "").trim();
+  const q = (url.searchParams.get("q") ?? "").trim();
   const { limit, offset } = clampPagination(url);
 
-  const result = tenantId
-    ? await env.DB.prepare(
-        `SELECT id, tenant_id, period_id, actor_kind, actor_id, actor_label,
-                action, target_type, target_id, details_json, created_at
-         FROM audit_logs
-         WHERE tenant_id = ?
-         ORDER BY created_at DESC
-         LIMIT ? OFFSET ?`
-      )
-        .bind(tenantId, limit, offset)
-        .all()
-    : await env.DB.prepare(
-        `SELECT id, tenant_id, period_id, actor_kind, actor_id, actor_label,
-                action, target_type, target_id, details_json, created_at
-         FROM audit_logs
-         ORDER BY created_at DESC
-         LIMIT ? OFFSET ?`
-      )
-        .bind(limit, offset)
-        .all();
+  const conditions = [];
+  const bindings = [];
+
+  if (tenantId) {
+    conditions.push("tenant_id = ?");
+    bindings.push(tenantId);
+  }
+  if (q) {
+    const like = `%${escapeLikePattern(q)}%`;
+    conditions.push(
+      "(action LIKE ? ESCAPE '\\' OR actor_label LIKE ? ESCAPE '\\' OR target_type LIKE ? ESCAPE '\\' OR details_json LIKE ? ESCAPE '\\')"
+    );
+    bindings.push(like, like, like, like);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  bindings.push(limit, offset);
+
+  const result = await env.DB.prepare(
+    `SELECT id, tenant_id, period_id, actor_kind, actor_id, actor_label,
+            action, target_type, target_id, details_json, created_at
+     FROM audit_logs
+     ${whereClause}
+     ORDER BY created_at DESC
+     LIMIT ? OFFSET ?`
+  )
+    .bind(...bindings)
+    .all();
 
   return jsonResponse({ auditLogs: result.results ?? [] });
 }

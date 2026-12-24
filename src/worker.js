@@ -11,12 +11,14 @@ import {
   handleSuperCreateTenant,
   handleSuperDeleteTenant,
   handleSuperExportTenant,
+  handleSuperListTenantPeriods,
   handleSuperListTenants,
   handleSuperLogin,
   handleSuperLogout,
   handleSuperMe,
   handleSuperPatchTenant,
   handleSuperResetAdminPassword,
+  handleSuperRestorePeriod,
 } from "./routes/super.js";
 import {
   handleTenantBootstrap,
@@ -122,6 +124,24 @@ async function routeSuperApi(request, env, segments) {
     if (action === "export") {
       return method === "GET" ? handleSuperExportTenant(request, env, tenantId) : methodNotAllowed();
     }
+    if (action === "periods") {
+      return method === "GET"
+        ? handleSuperListTenantPeriods(request, env, tenantId)
+        : methodNotAllowed();
+    }
+  }
+
+  if (
+    segments.length === 5 &&
+    segments[0] === "tenants" &&
+    segments[2] === "periods" &&
+    segments[4] === "restore"
+  ) {
+    const tenantId = decodeSegment(segments[1]);
+    const periodId = decodeSegment(segments[3]);
+    return method === "POST"
+      ? handleSuperRestorePeriod(request, env, tenantId, periodId)
+      : methodNotAllowed();
   }
 
   return notFound();
@@ -341,6 +361,18 @@ export default {
     try {
       if (url.pathname.startsWith("/api/")) {
         return await handleApiRequest(request, env, url.pathname);
+      }
+
+      if (url.pathname === "/superadmin" || url.pathname === "/superadmin/") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return methodNotAllowed();
+        }
+        if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
+          const superUrl = new URL("/superadmin.html", request.url);
+          const assetRes = await env.ASSETS.fetch(new Request(superUrl, { method: request.method }));
+          return applySecurityHeaders(assetRes);
+        }
+        return notFound();
       }
 
       if (url.pathname.startsWith("/m/")) {
