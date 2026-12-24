@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal PKKM Madrasah</title>
+  <link rel="stylesheet" href="/css/portal.css">
+  <script type="module" src="/js/portal.js"></script>
+</head>
+<body>
+  <div id="app-loading" class="fullscreen-state">
+    <div class="state-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="state-muted">Memuat portal PKKM...</p>
+    </div>
+  </div>
+
+  <div id="app-error" class="fullscreen-state hidden" role="alert"></div>
+
+  <div id="login-gate" class="fullscreen-state hidden"></div>
+
+  <div id="portal-shell" class="portal-shell hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <button
+            type="button"
+            id="sidebar-toggle"
+            class="icon-btn sidebar-toggle"
+            aria-label="Buka atau tutup navigasi"
+            aria-expanded="false"
+            aria-controls="sidebar"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M4 6h16M4 12h16M4 18h16"></path>
+            </svg>
+          </button>
+          <div id="topbar-school-logo" class="brand-logo" aria-hidden="true"></div>
+          <div class="brand-text">
+            <div class="brand-name-row">
+              <span id="brand-madrasah-name" class="brand-name"></span>
+              <span id="brand-badge-level" class="chip chip-soft hidden"></span>
+            </div>
+            <div class="brand-sub-row">
+              <label class="sr-only" for="period-switcher">Pilih Periode PKKM</label>
+              <select id="period-switcher" class="period-select hidden"></select>
+              <span id="period-label-static" class="period-static hidden"></span>
+              <span id="period-mode-badge" class="chip chip-emerald hidden"></span>
+              <span id="period-lock-badge" class="chip chip-amber hidden">Terkunci</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-search">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m20 20-3.5-3.5"></path>
+          </svg>
+          <label class="sr-only" for="global-search">Cari indikator atau bukti</label>
+          <input
+            id="global-search"
+            type="search"
+            class="search-input"
+            placeholder="Cari kode, indikator, atau bukti..."
+            autocomplete="off"
+          >
+          <button type="button" id="search-clear" class="search-clear hidden" aria-label="Bersihkan pencarian">&times;</button>
+        </div>
+
+        <div class="topbar-right">
+          <div id="topbar-pkkm-logo" class="brand-logo" aria-hidden="true"></div>
+          <div id="account-controls" class="account-controls"></div>
+        </div>
+      </div>
+    </header>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <div class="workspace-grid">
+      <aside id="sidebar" class="sidebar" aria-label="Navigasi komponen PKKM">
+        <div class="sidebar-section">
+          <div class="sidebar-heading">Komponen Instrumen</div>
+          <nav id="parts-nav" class="parts-nav"></nav>
+        </div>
+
+        <div id="score-card" class="score-card hidden"></div>
+
+        <div id="monitor-panel" class="sidebar-section hidden"></div>
+
+        <div class="sidebar-section sidebar-links">
+          <div class="sidebar-heading">Menu Portal</div>
+          <button type="button" id="nav-cetak" class="nav-item nav-utility" data-nav="cetak">
+            <span class="nav-dot dot-slate"></span>
+            <span class="nav-label">Cetak Hasil PKKM</span>
+          </button>
+          <button type="button" id="nav-settings" class="nav-item nav-utility hidden" data-nav="settings">
+            <span class="nav-dot dot-amber"></span>
+            <span class="nav-label">Pengaturan Admin</span>
+          </button>
+        </div>
+
+        <div id="reference-links-box" class="sidebar-section hidden"></div>
+      </aside>
+
+      <main id="main-content" class="main-content" tabindex="-1">
+        <div id="status-banners" class="status-banners"></div>
+        <div id="view-root" class="view-root"></div>
+        <footer id="portal-footer" class="portal-footer"></footer>
+      </main>
+    </div>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

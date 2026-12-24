@@ -1,5 +1,11 @@
-import { applySecurityHeaders, jsonResponse } from "./lib/http.js";
-import { RepoError } from "./db/tenantRepo.js";
+import {
+  applySecurityHeaders,
+  escapeHtml,
+  htmlResponse,
+  isValidSlug,
+  jsonResponse,
+} from "./lib/http.js";
+import { RepoError, getTenantBySlug } from "./db/tenantRepo.js";
 import {
   handleSuperAuditLogs,
   handleSuperCreateTenant,
@@ -38,6 +44,15 @@ import {
   handleLockPeriod,
   handlePatchPeriod,
 } from "./routes/periods.js";
+import {
+  handleGetAssessment,
+  handleGetCombinedAssessment,
+  handleImportAssessment,
+  handlePutAssessorMeta,
+  handlePutNote,
+  handlePutScore,
+  handleResetAssessment,
+} from "./routes/assessment.js";
 
 function decodeSegment(raw) {
   try {
@@ -134,11 +149,37 @@ async function routeTenantApi(request, env, slug, segments) {
     if (head === "audit-logs") {
       return method === "GET" ? handleTenantAuditLogs(request, env, slug) : methodNotAllowed();
     }
+    if (head === "assessment") {
+      return method === "GET" ? handleGetAssessment(request, env, slug) : methodNotAllowed();
+    }
   }
 
   if (segments.length === 2) {
     const [head, rawId] = segments;
     const id = decodeSegment(rawId);
+    if (head === "assessment") {
+      if (id === "combined") {
+        return method === "GET"
+          ? handleGetCombinedAssessment(request, env, slug)
+          : methodNotAllowed();
+      }
+      if (id === "score") {
+        return method === "PUT" ? handlePutScore(request, env, slug) : methodNotAllowed();
+      }
+      if (id === "note") {
+        return method === "PUT" ? handlePutNote(request, env, slug) : methodNotAllowed();
+      }
+      if (id === "meta") {
+        return method === "PUT" ? handlePutAssessorMeta(request, env, slug) : methodNotAllowed();
+      }
+      if (id === "import") {
+        return method === "POST" ? handleImportAssessment(request, env, slug) : methodNotAllowed();
+      }
+      if (id === "reset") {
+        return method === "POST" ? handleResetAssessment(request, env, slug) : methodNotAllowed();
+      }
+      return notFound();
+    }
     if (head === "users") {
       return method === "PATCH" ? handlePatchUser(request, env, slug, id) : methodNotAllowed();
     }
@@ -185,12 +226,66 @@ async function handleApiRequest(request, env, pathname) {
   return notFound();
 }
 
+function renderPortalNotFoundHtml(slug) {
+  const safeSlug = escapeHtml(slug || "");
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Madrasah Tidak Ditemukan — PKKM SaaS</title>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,sans-serif;background:#f4f8f6;color:#0f172a;padding:24px}
+  .card{max-width:440px;width:100%;background:#fff;border:1px solid #d7e4dd;border-radius:16px;padding:32px;text-align:center;box-shadow:0 12px 32px rgba(15,61,33,.08)}
+  h1{margin:0 0 8px;font-size:22px;color:#0f3d21}
+  p{margin:0 0 20px;color:#475569;font-size:14px;line-height:1.5}
+  code{background:#ecfdf5;color:#14532d;padding:2px 6px;border-radius:6px;font-size:13px}
+  a{display:inline-block;padding:10px 18px;border-radius:10px;background:#166534;color:#fff;text-decoration:none;font-weight:600;font-size:14px}
+</style>
+</head>
+<body>
+  <main class="card">
+    <h1>Portal Madrasah Tidak Ditemukan</h1>
+    <p>Alamat workspace <code>/m/${safeSlug}</code> tidak terdaftar atau tidak valid.</p>
+    <a href="/">Kembali ke Beranda</a>
+  </main>
+</body>
+</html>`;
+}
+
+async function handlePortalPage(request, env, pathname) {
+  const parts = pathname.split("/").filter(Boolean); // ["m", slug]
+  if (parts.length !== 2) return null;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return methodNotAllowed();
+  }
+  const slug = decodeSegment(parts[1]).toLowerCase();
+  if (!isValidSlug(slug)) {
+    return htmlResponse(renderPortalNotFoundHtml(slug), 404);
+  }
+  const tenant = await getTenantBySlug(env.DB, slug);
+  if (!tenant) {
+    return htmlResponse(renderPortalNotFoundHtml(slug), 404);
+  }
+  if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
+    const portalUrl = new URL("/portal.html", request.url);
+    const assetRes = await env.ASSETS.fetch(new Request(portalUrl, { method: request.method }));
+    return applySecurityHeaders(assetRes);
+  }
+  return notFound();
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
       if (url.pathname.startsWith("/api/")) {
         return await handleApiRequest(request, env, url.pathname);
+      }
+
+      if (url.pathname.startsWith("/m/")) {
+        const portalRes = await handlePortalPage(request, env, url.pathname);
+        if (portalRes) return portalRes;
       }
 
       if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
