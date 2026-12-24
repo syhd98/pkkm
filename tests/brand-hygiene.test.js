@@ -146,5 +146,10 @@ describe("Portal @PKKM 2026 scoring/notes popovers & wide preview modal CSS inva
     expect(css).toContain(".ind-note-box {");
     expect(css).toContain(".score-chip.sc-4 {");
     expect(css).toContain(".score-chip.sc-1 {");
+    expect(css).toContain(".sb-part-group {");
+    expect(css).toContain(".sb-unsur-list {");
+    expect(css).toContain(".pt-chevron {");
+    expect(css).toContain("50vw");
+    expect(css).toContain("50vh");
   });
 });

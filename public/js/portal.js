@@ -74,6 +74,8 @@ const state = {
   combined: null,
   view: "part", // "part" | "cetak" | "settings"
   activePartId: "1",
+  activeGroup: "all",
+  expandedParts: new Set(["1"]),
   settingsTab: "profile",
   searchQuery: "",
   filterUnscored: false,
@@ -604,7 +606,7 @@ function maybeNotifyLeavingPart(prevPartId) {
   }
 }
 
-function navigateTo(nextView, nextPartId = null) {
+function navigateTo(nextView, nextPartId = null, options = {}) {
   const leavingPart =
     state.view === "part" &&
     (nextView !== "part" || (nextPartId && nextPartId !== state.activePartId));
@@ -614,9 +616,16 @@ function navigateTo(nextView, nextPartId = null) {
     return;
   }
 
+  const switchingPart = nextView === "part" && nextPartId && nextPartId !== state.activePartId;
   state.view = nextView;
   if (nextView === "part" && nextPartId) {
     state.activePartId = nextPartId;
+    state.expandedParts.add(nextPartId);
+    if (options.activeGroup !== undefined) {
+      state.activeGroup = options.activeGroup;
+    } else if (switchingPart) {
+      state.activeGroup = "all";
+    }
     window.location.hash = `#bagian-${nextPartId}`;
   } else if (nextView === "cetak") {
     window.location.hash = "#cetak";
@@ -669,6 +678,8 @@ function applyHashRoute() {
     if (visibleParts().some((p) => p.id === id)) {
       state.view = "part";
       state.activePartId = id;
+      state.activeGroup = "all";
+      state.expandedParts.add(id);
     }
   }
 }
@@ -781,6 +792,8 @@ async function refreshData({ preserveView = false, selectPeriodId = null } = {})
   const parts = visibleParts();
   if (!parts.some((p) => p.id === state.activePartId)) {
     state.activePartId = parts[0]?.id || "1";
+    state.activeGroup = "all";
+    state.expandedParts.add(state.activePartId);
   }
   if (!preserveView) {
     applyHashRoute();
@@ -1025,42 +1038,156 @@ function renderTopbar() {
   }
 }
 
+function indicatorMatchesQuery(ind, q) {
+  if (!q) return true;
+  const hay = [
+    ind.code,
+    ind.tag,
+    ind.text,
+    ind.expected,
+    ...(ind.evidences || []).map((ev) => ev.label),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return hay.includes(q);
+}
+
+function countGroupStats(grp, scores, q) {
+  let total = 0;
+  let scored = 0;
+  let matched = 0;
+  for (const ind of grp.indicators || []) {
+    total += 1;
+    const s = scores[ind.code];
+    if (Number.isInteger(s) && s >= 1 && s <= 4) {
+      scored += 1;
+    }
+    if (q && indicatorMatchesQuery(ind, q)) {
+      matched += 1;
+    }
+  }
+  return { total, scored, matched };
+}
+
 function renderSidebar() {
   const parts = visibleParts();
+  const isAuth = state.authenticated;
+  const scores = state.assessment?.scores || {};
   const byPart = state.assessment?.summary?.byPart || {};
+  const q = state.searchQuery.trim().toLowerCase();
 
   if (els.partsNav) {
     els.partsNav.innerHTML = parts
       .map((part) => {
+        const isPartActive = state.view === "part" && state.activePartId === part.id;
+        const isExpanded = state.expandedParts.has(part.id);
         const stats = byPart[part.id];
-        const countLabel = stats ? `${stats.scored}/${stats.total}` : "";
-        const countCls = stats
-          ? stats.scored === stats.total && stats.total > 0
-            ? "done"
-            : stats.scored > 0
-              ? "partial"
-              : ""
-          : "";
+        let partIndTotal = 0;
+        let partMatched = 0;
+        const groupStatsList = (part.groups || []).map((grp) => {
+          const gs = countGroupStats(grp, scores, q);
+          partIndTotal += gs.total;
+          partMatched += gs.matched;
+          return { grp, gs };
+        });
+
+        const scoreLabel = stats
+          ? `${stats.scored}/${stats.total}`
+          : `${partIndTotal} ind.`;
+        const scoreCls =
+          stats && stats.scored === stats.total && stats.total > 0 ? "done" : "";
+        const metaText = isAuth && stats
+          ? `${stats.scored}/${stats.total} dinilai`
+          : `${partIndTotal} indikator`;
+        const matchBadge =
+          q && partMatched > 0
+            ? `<span class="pt-match">${partMatched} cocok</span>`
+            : "";
+
+        let unsurHtml = "";
+        if (isExpanded) {
+          const allActive = isPartActive && state.activeGroup === "all";
+          const allDim = Boolean(q && partMatched === 0);
+          const allCntText = q
+            ? `${partMatched}`
+            : isAuth && stats
+              ? `${stats.scored}/${stats.total}`
+              : `${partIndTotal}`;
+          const unsurItems = [
+            `<button type="button" class="sb-unsur-btn${allActive ? " active" : ""}${allDim ? " is-dim" : ""}" data-part-id="${esc(part.id)}" data-nav-unsur="all">
+               <span class="sb-unsur-label">Semua Unsur</span>
+               <span class="sb-unsur-cnt${q && partMatched > 0 ? " has-match" : ""}">${esc(allCntText)}</span>
+             </button>`,
+          ];
+          for (const { grp, gs } of groupStatsList) {
+            const isUnsurActive = isPartActive && state.activeGroup === grp.code;
+            const isDim = Boolean(q && gs.matched === 0);
+            const cntText = q
+              ? `${gs.matched}`
+              : isAuth
+                ? `${gs.scored}/${gs.total}`
+                : `${gs.total}`;
+            const cntDone = !q && isAuth && gs.total > 0 && gs.scored === gs.total;
+            const label = grp.shortTitle || `${grp.code} ${grp.title}`;
+            unsurItems.push(
+              `<button type="button" class="sb-unsur-btn${isUnsurActive ? " active" : ""}${isDim ? " is-dim" : ""}" data-part-id="${esc(part.id)}" data-nav-unsur="${esc(grp.code)}" title="${esc(grp.title)}">
+                 <span class="sb-unsur-label">${esc(label)}</span>
+                 <span class="sb-unsur-cnt${q && gs.matched > 0 ? " has-match" : cntDone ? " done" : ""}">${esc(cntText)}</span>
+               </button>`
+            );
+          }
+          unsurHtml = `<div class="sb-unsur-list">${unsurItems.join("")}</div>`;
+        }
+
         return `
-          <button
-            type="button"
-            class="nav-item ${state.view === "part" && state.activePartId === part.id ? "active" : ""}"
-            data-nav-part="${esc(part.id)}"
-          >
-            <span class="nav-part-num">${esc(part.id)}</span>
-            <span class="nav-label-wrap">
-              <span class="nav-label">${esc(part.shortTitle)}</span>
-              <span class="nav-sub">${esc(part.code)}</span>
-            </span>
-            ${countLabel ? `<span class="nav-count ${countCls}">${esc(countLabel)}</span>` : ""}
-          </button>`;
+          <div class="sb-part-group" data-part="${esc(part.id)}">
+            <button
+              type="button"
+              class="part-tab${isPartActive ? " active" : ""}"
+              data-nav-part="${esc(part.id)}"
+              aria-expanded="${isExpanded ? "true" : "false"}"
+              title="${esc(part.title)}"
+            >
+              <div class="pt-top">
+                <span class="pt-code">${esc(part.code)}</span>
+                <span class="pt-top-right">
+                  <span class="pt-score ${scoreCls}">${esc(scoreLabel)}</span>
+                  <span class="pt-chevron" aria-hidden="true">${isExpanded ? "&#9662;" : "&#9656;"}</span>
+                </span>
+              </div>
+              <div class="pt-title">${esc(part.shortTitle)}</div>
+              <div class="pt-meta">
+                <span>${esc(metaText)}</span>
+                ${matchBadge}
+              </div>
+            </button>
+            ${unsurHtml}
+          </div>`;
       })
       .join("");
 
     els.partsNav.querySelectorAll("[data-nav-part]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const partId = btn.getAttribute("data-nav-part");
-        navigateTo("part", partId);
+        if (state.view === "part" && state.activePartId === partId) {
+          if (state.expandedParts.has(partId)) {
+            state.expandedParts.delete(partId);
+          } else {
+            state.expandedParts.add(partId);
+          }
+          renderSidebar();
+          return;
+        }
+        navigateTo("part", partId, { activeGroup: "all" });
+      });
+    });
+
+    els.partsNav.querySelectorAll("[data-nav-unsur]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const partId = btn.getAttribute("data-part-id");
+        const unsurCode = btn.getAttribute("data-nav-unsur") || "all";
+        if (!partId) return;
+        navigateTo("part", partId, { activeGroup: unsurCode });
       });
     });
   }
@@ -1307,23 +1434,13 @@ function renderPartView() {
 
   const filteredGroups = [];
   for (const grp of part.groups) {
+    if (state.activeGroup !== "all" && grp.code !== state.activeGroup) continue;
     const inds = grp.indicators.filter((ind) => {
       if (isAuth && state.filterUnscored) {
         const s = scores[ind.code];
         if (Number.isInteger(s) && s >= 1 && s <= 4) return false;
       }
-      if (q) {
-        const hay = [
-          ind.code,
-          ind.tag,
-          ind.text,
-          ind.expected,
-          ...(ind.evidences || []).map((ev) => ev.label),
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (q && !indicatorMatchesQuery(ind, q)) return false;
       return true;
     });
     if (inds.length > 0) {
@@ -1357,6 +1474,14 @@ function renderPartView() {
             ? `<button type="button" id="btn-filter-unscored" class="filter-pill ${state.filterUnscored ? "active" : ""}">
                  <span>Belum Dinilai</span>
                  <span class="pill-count">${unscoredCount}</span>
+               </button>`
+            : ""
+        }
+        ${
+          state.activeGroup !== "all"
+            ? `<button type="button" id="btn-clear-unsur" class="unsur-filter-chip" title="Tampilkan semua unsur pada ${esc(part.code)}">
+                 <span>Unsur ${esc(state.activeGroup)}</span>
+                 <span aria-hidden="true">&times; Semua</span>
                </button>`
             : ""
         }
@@ -1483,6 +1608,12 @@ function renderPartView() {
     renderPartView();
   });
 
+  els.viewRoot.querySelector("#btn-clear-unsur")?.addEventListener("click", () => {
+    state.activeGroup = "all";
+    renderSidebar();
+    renderPartView();
+  });
+
   els.viewRoot.querySelector("#btn-toggle-evidence")?.addEventListener("click", () => {
     state.expandedAll = !state.expandedAll;
     renderPartView();
@@ -1598,18 +1729,18 @@ function positionPopover(popoverEl, anchorEl) {
   if (!popoverEl) return;
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
-  const pad = 10;
+  const pad = 12;
+  const pw = popoverEl.offsetWidth;
+  const ph = popoverEl.offsetHeight;
 
-  // Center cleanly on narrow mobile screens
-  if (vw <= 520 || !anchorEl) {
-    popoverEl.style.left = `${Math.max(pad, Math.round((vw - popoverEl.offsetWidth) / 2))}px`;
-    popoverEl.style.top = `${Math.max(pad, Math.round((vh - popoverEl.offsetHeight) / 2))}px`;
+  // Center spacious note editor (and any popover on narrow mobile screens)
+  if (popoverEl === els.notePopover || vw <= 640 || !anchorEl) {
+    popoverEl.style.left = `${Math.max(pad, Math.round((vw - pw) / 2))}px`;
+    popoverEl.style.top = `${Math.max(pad, Math.round((vh - ph) / 2))}px`;
     return;
   }
 
   const rect = anchorEl.getBoundingClientRect();
-  const pw = popoverEl.offsetWidth;
-  const ph = popoverEl.offsetHeight;
 
   let left = rect.left;
   if (left + pw > vw - pad) {
@@ -2164,6 +2295,8 @@ els.periodSwitcher?.addEventListener("change", async (e) => {
   const parts = visibleParts();
   if (!parts.some((p) => p.id === state.activePartId)) {
     state.activePartId = parts[0]?.id || "1";
+    state.activeGroup = "all";
+    state.expandedParts.add(state.activePartId);
   }
   await loadAssessment();
   if (state.user?.role === "admin") await loadCombinedAssessment();
@@ -2174,6 +2307,7 @@ els.periodSwitcher?.addEventListener("change", async (e) => {
 els.globalSearch?.addEventListener("input", () => {
   state.searchQuery = els.globalSearch.value;
   els.searchClear?.classList.toggle("hidden", !state.searchQuery);
+  renderSidebar();
   if (state.view === "part") renderPartView();
 });
 
@@ -2181,6 +2315,7 @@ els.searchClear?.addEventListener("click", () => {
   state.searchQuery = "";
   if (els.globalSearch) els.globalSearch.value = "";
   els.searchClear?.classList.add("hidden");
+  renderSidebar();
   if (state.view === "part") renderPartView();
 });
 
