@@ -333,6 +333,35 @@ function renderPortalNotFoundHtml(slug) {
 </html>`;
 }
 
+const STATIC_HTML_ROUTES = new Map([
+  ["/", "/index.html"],
+  ["/index.html", "/index.html"],
+  ["/privacy", "/privacy.html"],
+  ["/privacy/", "/privacy.html"],
+  ["/privacy.html", "/privacy.html"],
+  ["/terms", "/terms.html"],
+  ["/terms/", "/terms.html"],
+  ["/terms.html", "/terms.html"],
+  ["/superadmin", "/superadmin.html"],
+  ["/superadmin/", "/superadmin.html"],
+  ["/superadmin.html", "/superadmin.html"],
+  ["/portal.html", "/portal.html"],
+]);
+
+async function serveStaticHtmlAsset(request, env, assetPath) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return methodNotAllowed();
+  }
+  if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
+    const assetUrl = new URL(assetPath, request.url);
+    const assetRes = await env.ASSETS.fetch(
+      new Request(assetUrl, { method: request.method })
+    );
+    return applySecurityHeaders(assetRes);
+  }
+  return notFound();
+}
+
 async function handlePortalPage(request, env, pathname) {
   const parts = pathname.split("/").filter(Boolean); // ["m", slug]
   if (parts.length !== 2) return null;
@@ -347,12 +376,7 @@ async function handlePortalPage(request, env, pathname) {
   if (!tenant) {
     return htmlResponse(renderPortalNotFoundHtml(slug), 404);
   }
-  if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
-    const portalUrl = new URL("/portal.html", request.url);
-    const assetRes = await env.ASSETS.fetch(new Request(portalUrl, { method: request.method }));
-    return applySecurityHeaders(assetRes);
-  }
-  return notFound();
+  return serveStaticHtmlAsset(request, env, "/portal.html");
 }
 
 export default {
@@ -363,16 +387,9 @@ export default {
         return await handleApiRequest(request, env, url.pathname);
       }
 
-      if (url.pathname === "/superadmin" || url.pathname === "/superadmin/") {
-        if (request.method !== "GET" && request.method !== "HEAD") {
-          return methodNotAllowed();
-        }
-        if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
-          const superUrl = new URL("/superadmin.html", request.url);
-          const assetRes = await env.ASSETS.fetch(new Request(superUrl, { method: request.method }));
-          return applySecurityHeaders(assetRes);
-        }
-        return notFound();
+      const mappedHtmlAsset = STATIC_HTML_ROUTES.get(url.pathname);
+      if (mappedHtmlAsset) {
+        return await serveStaticHtmlAsset(request, env, mappedHtmlAsset);
       }
 
       if (url.pathname.startsWith("/m/")) {

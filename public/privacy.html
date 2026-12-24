@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Kebijakan Privasi PKKM SaaS — Kepatuhan Google API Services User Data Policy (Limited Use) untuk drive.file, enkripsi AES-256-GCM, ekspor data, dan penghapusan permanen tenant.">
+  <title>Kebijakan Privasi — PKKM SaaS</title>
+  <link rel="stylesheet" href="/css/public.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a class="brand-link" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2 3 7v6c0 5 3.8 9.2 9 10 5.2-.8 9-5 9-10V7l-9-5z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+        </span>
+        <span>PKKM SaaS</span>
+      </a>
+      <nav class="site-nav" aria-label="Navigasi utama">
+        <a href="/">Beranda</a>
+        <a href="/privacy" aria-current="page">Kebijakan Privasi</a>
+        <a href="/terms">Ketentuan Layanan</a>
+        <a class="nav-cta" href="/superadmin">Konsol Super Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="legal-hero">
+    <div class="container-narrow">
+      <h1>Kebijakan Privasi (Privacy Policy)</h1>
+      <p class="legal-meta">
+        Layanan: <strong>PKKM SaaS</strong> &middot; Berlaku untuk seluruh workspace madrasah (<code>/m/&lt;slug&gt;</code>) dan integrasi Google Drive OAuth 2.0.
+      </p>
+    </div>
+  </section>
+
+  <main class="legal-content">
+    <div class="container-narrow">
+      <article class="legal-card">
+        <h2>1. Ringkasan &amp; Identitas Layanan</h2>
+        <p>
+          <strong>PKKM SaaS</strong> adalah aplikasi web multi-madrasah dan multi-tahun yang membantu madrasah (RA, MI, MTs, MA) mengelola bukti fisik Penilaian Kinerja Kepala Madrasah (PKKM), penilaian oleh pengawas/asesor, serta pencetakan dokumen rekapitulasi PDF. Kebijakan Privasi ini menjelaskan data apa yang kami kumpulkan, bagaimana kami melindungi data tersebut, kepatuhan kami terhadap kebijakan Google API, serta prosedur ekspor dan penghapusan permanen data.
+        </p>
+
+        <h2>2. Data yang Kami Kumpulkan dan Simpan</h2>
+        <ul>
+          <li><strong>Profil &amp; Identitas Madrasah:</strong> Nama madrasah, jenjang, NPSN, NSM, nama dan NIP kepala madrasah, predikat akreditasi, alamat, tautan referensi, serta berkas gambar Logo Madrasah dan Logo PKKM yang diunggah secara sukarela oleh Admin Madrasah.</li>
+          <li><strong>Akun Pengguna Workspace:</strong> Username, nama tampilan, peran (<code>admin</code> atau <code>assessor</code>), nama/NIP penilai default, dan hash kata sandi yang diamankan dengan PBKDF2-HMAC-SHA256 (100.000 iterasi + salt acak). Kami tidak pernah menyimpan kata sandi dalam bentuk teks biasa.</li>
+          <li><strong>Data Penilaian &amp; Metadata Bukti:</strong> Skor indikator (1–4), catatan asesor, metadata berkas bukti (nama tampilan, jenis berkas, ukuran, kode indikator, serta ID berkas Google Drive), dan log audit aktivitas operasional.</li>
+          <li><strong>Data Integrasi Google OAuth:</strong> Alamat email akun Google yang dihubungkan, ID folder root/periode/indikator yang dibuat oleh aplikasi, dan <code>refresh_token</code> Google OAuth yang disimpan dalam kondisi terenkripsi di basis data.</li>
+          <li><strong>Data Keamanan &amp; Pembatasan Laju Login:</strong> Hash alamat IP dan penghitung percobaan login gagal sementara untuk mencegah penyalahgunaan kredensial.</li>
+        </ul>
+
+        <h2>3. Kepatuhan Google API Services User Data Policy &amp; Limited Use</h2>
+        <div class="info-box">
+          <p>
+            <strong>Google API Services User Data Policy (Limited Use Disclosure):</strong> Penggunaan dan transfer informasi yang diterima oleh <strong>PKKM SaaS</strong> dari Google API ke aplikasi lain sepenuhnya mematuhi
+            <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer" target="_blank">Google API Services User Data Policy</a>, termasuk seluruh persyaratan <strong>Limited Use</strong>.
+          </p>
+        </div>
+
+        <table class="scope-table">
+          <thead>
+            <tr>
+              <th>Cakupan OAuth (Scope)</th>
+              <th>Tujuan Penggunaan Spesifik</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>https://www.googleapis.com/auth/drive.file</code></td>
+              <td>Membuat folder <code>PKKM - &lt;Nama Madrasah&gt;</code>, mengunggah, mengganti nama, mengganti berkas, mengatur izin pratinjau tautan, dan memindahkan ke Sampah (Trash) khusus untuk berkas bukti PKKM yang dibuat melalui aplikasi ini. Aplikasi <strong>tidak</strong> meminta izin membaca atau mengakses berkas Google Drive lain milik pengguna.</td>
+            </tr>
+            <tr>
+              <td><code>openid</code></td>
+              <td>Memverifikasi identitas sesi otorisasi OAuth 2.0 saat menghubungkan akun Google Drive madrasah.</td>
+            </tr>
+            <tr>
+              <td><code>email</code></td>
+              <td>Menampilkan alamat email akun Google Drive yang terhubung pada halaman Pengaturan Admin Madrasah dan mencatat kepemilikan berkas saat pergantian akun.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <ul>
+          <li>PKKM SaaS <strong>tidak pernah</strong> menjual data pengguna Google, menggunakannya untuk iklan bertarget, atau membagikannya kepada pihak ketiga di luar penyediaan fungsionalitas inti portal PKKM.</li>
+          <li>PKKM SaaS <strong>tidak pernah</strong> menggunakan data dari Google Workspace API untuk mengembangkan, meningkatkan, atau melatih model AI/ML umum (generalized AI/ML models).</li>
+          <li>Admin Madrasah dapat memutus koneksi Google Drive kapan saja melalui menu <em>Pengaturan &rarr; Google Drive &rarr; Putuskan Koneksi</em> di portal madrasah, yang segera menghapus <code>refresh_token</code> terenkripsi dari basis data kami.</li>
+        </ul>
+
+        <h2>4. Keamanan Data, Enkripsi &amp; Akses Tautan Google Drive</h2>
+        <ul>
+          <li><strong>Enkripsi saat Transit &amp; saat Disimpan (At Rest):</strong> Seluruh komunikasi menggunakan HTTPS/TLS. Token <code>refresh_token</code> Google Drive dienkripsi pada server sebelum disimpan di Cloudflare D1 menggunakan algoritma <strong>AES-256-GCM</strong> dengan kunci rahasia server (<code>TOKEN_ENCRYPTION_KEY</code>) yang disimpan terpisah sebagai Worker secret.</li>
+          <li><strong>Isolasi Multi-Tenant &amp; Cookie Sesi:</strong> Setiap madrasah terisolasi berdasarkan <code>tenant_id</code> dan menggunakan cookie sesi <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code> terpisah per slug madrasah (<code>pkkm_sess_&lt;slug&gt;</code>), dilengkapi header <code>Content-Security-Policy</code> yang ketat.</li>
+          <li><strong>Privasi Bawaan Wajib Login:</strong> Setiap workspace baru secara default diatur pada mode <strong>Wajib Login</strong> (<code>public_preview = 0</code>). Skor penilaian, catatan asesor, dan ekspor data tidak pernah dapat diakses publik.</li>
+          <li><strong>Catatan Izin Tautan Google Drive:</strong> Agar pratinjau dokumen bukti di dalam portal berlangsung cepat tanpa mewajibkan login Google pada setiap asesor, berkas yang diunggah melalui <code>drive.file</code> diatur dengan izin baca <em>"anyone with the link"</em> (siapa saja yang memiliki tautan dapat melihat). Mode Wajib Login membatasi akses antarmuka dan API portal, namun pihak yang sudah memiliki URL langsung Google Drive tetap dapat membuka berkas tersebut selama izin tautan belum dicabut di Google Drive madrasah.</li>
+        </ul>
+
+        <h2>5. Hak Ekspor Data (Portabilitas)</h2>
+        <p>
+          Admin Madrasah dapat mengunduh cadangan lengkap data workspace dalam format <strong>JSON</strong> kapan saja melalui menu <em>Pengaturan &rarr; Ekspor &amp; Log Aktivitas</em> (termasuk saat workspace berada dalam <em>Read-Only / Export Grace Mode</em> setelah masa langganan berakhir). Berkas ekspor JSON memuat profil madrasah, daftar periode, skor, catatan asesor, serta daftar metadata dan tautan Google Drive, sambil mengecualikan data rahasia seperti hash kata sandi dan <code>refresh_token</code> terenkripsi.
+        </p>
+
+        <h2>6. Kebijakan Penghapusan Permanen Tenant &amp; Retensi Backup</h2>
+        <p>
+          Pengelola madrasah dapat mengajukan penghapusan permanen seluruh data workspace (tenant) dengan menghubungi kontak dukungan kami. Saat penghapusan permanen dijalankan oleh Super Admin:
+        </p>
+        <ol>
+          <li><strong>Penghapusan Data Aktif di Server PKKM SaaS:</strong> Seluruh rekaman basis data aktif milik tenant — meliputi profil madrasah, seluruh periode penilaian, akun pengguna, skor indikator, catatan asesor, metadata bukti, log audit tenant, logo yang diunggah, serta <code>refresh_token</code> Google Drive terenkripsi — dihapus secara permanen dan atomik dari basis data aktif Cloudflare D1 kami.</li>
+          <li><strong>Berkas di Google Drive Milik Madrasah Tetap Utuh:</strong> Seluruh berkas bukti yang sebelumnya diunggah menggunakan cakupan <code>drive.file</code> tetap berada di dalam akun Google Drive milik madrasah dan <strong>tidak</strong> dihapus otomatis oleh server kami.</li>
+          <li><strong>Retensi Backup Otomatis (Cloudflare D1 Time Travel):</strong> Cadangan pemulihan bencana otomatis melalui <strong>Cloudflare D1 Time Travel</strong> dapat menyimpan salinan rekaman basis data yang telah dihapus selama jendela retensi backup Cloudflare (hingga <strong>30 hari / 30 days</strong> pada paket Cloudflare Workers Paid) sebelum kedaluwarsa dan terhapus secara otomatis.</li>
+        </ol>
+
+        <div class="notice-box">
+          <strong>Peringatan Penting tentang Tautan Publik Google Drive saat Penghapusan Tenant:</strong>
+          Berkas bukti yang telah diunggah ke Google Drive madrasah (yang dapat mencakup SK, ijazah, daftar pendidik, atau data peserta didik) <strong>tetap mempertahankan izin berbagi <em>"anyone with the link"</em></strong> meskipun tenant telah dihapus dari PKKM SaaS. Jika madrasah tidak lagi ingin tautan berkas tersebut dapat diakses, admin madrasah wajib mencabut izin berbagi atau menghapus folder <code>PKKM - &lt;Nama Madrasah&gt;</code> secara langsung di Google Drive miliknya.
+        </div>
+
+        <h2>7. Perubahan Kebijakan &amp; Kontak Privasi</h2>
+        <p>
+          Kami dapat memperbarui Kebijakan Privasi ini sewaktu-waktu untuk menyesuaikan regulasi atau peningkatan keamanan layanan. Versi terbaru selalu tersedia di halaman <code>/privacy</code>.
+        </p>
+        <p>
+          Untuk pertanyaan privasi, permintaan ekspor, atau permintaan penghapusan tenant secara permanen, hubungi:
+          <strong>support@pkkm-saas.id</strong>.
+        </p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer-inner">
+      <div>&copy; PKKM SaaS — Kebijakan Privasi.</div>
+      <div class="footer-links">
+        <a href="/">Beranda</a>
+        <a href="/privacy">Kebijakan Privasi</a>
+        <a href="/terms">Ketentuan Layanan</a>
+        <a href="/superadmin">Super Admin</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

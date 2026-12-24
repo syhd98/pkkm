@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Ketentuan Layanan (Terms of Service) PKKM SaaS untuk madrasah pengguna, admin workspace, dan pengawas/asesor.">
+  <title>Ketentuan Layanan — PKKM SaaS</title>
+  <link rel="stylesheet" href="/css/public.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a class="brand-link" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2 3 7v6c0 5 3.8 9.2 9 10 5.2-.8 9-5 9-10V7l-9-5z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+        </span>
+        <span>PKKM SaaS</span>
+      </a>
+      <nav class="site-nav" aria-label="Navigasi utama">
+        <a href="/">Beranda</a>
+        <a href="/privacy">Kebijakan Privasi</a>
+        <a href="/terms" aria-current="page">Ketentuan Layanan</a>
+        <a class="nav-cta" href="/superadmin">Konsol Super Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="legal-hero">
+    <div class="container-narrow">
+      <h1>Ketentuan Layanan (Terms of Service)</h1>
+      <p class="legal-meta">
+        Layanan: <strong>PKKM SaaS</strong> &middot; Mengatur penggunaan portal bukti otentik dan penilaian kinerja kepala madrasah.
+      </p>
+    </div>
+  </section>
+
+  <main class="legal-content">
+    <div class="container-narrow">
+      <article class="legal-card">
+        <h2>1. Penerimaan Ketentuan</h2>
+        <p>
+          Dengan mengakses atau menggunakan <strong>PKKM SaaS</strong>, baik sebagai Admin Madrasah, Asesor/Pengawas, maupun perwakilan lembaga pendidikan, Anda menyetujui Ketentuan Layanan ini serta <a href="/privacy">Kebijakan Privasi</a> kami.
+        </p>
+
+        <h2>2. Ruang Lingkup Layanan</h2>
+        <p>
+          PKKM SaaS menyediakan platform perangkat lunak berbasis web (hosted multi-tenant SaaS) untuk pengelolaan bukti fisik PKKM, penilaian kinerja kepala madrasah (mode Tahunan 95 indikator dan 4 Tahunan 108 indikator merujuk pada SK Dirjen Pendis No. 1111/2019), serta pencetakan dokumen rekapitulasi PDF. Aktivasi workspace madrasah dilakukan melalui proses onboarding resmi bersama pengelola layanan.
+        </p>
+
+        <h2>3. Akun, Keamanan &amp; Tanggung Jawab Pengguna</h2>
+        <ul>
+          <li>Admin Madrasah bertanggung jawab penuh menjaga kerahasiaan kredensial akun Admin dan akun Asesor yang dibuat dalam workspace madrasahnya.</li>
+          <li>Pengguna wajib menggunakan kata sandi yang kuat (minimal 8 karakter untuk akun workspace) serta segera mengganti kata sandi atau menonaktifkan akun apabila terjadi dugaan akses tidak sah.</li>
+          <li>Pengguna dilarang mencoba mengakses workspace madrasah lain, menyalahgunakan antarmuka unggah, atau mengunggah konten melanggar hukum/berbahaya.</li>
+        </ul>
+
+        <h2>4. Penyimpanan Google Drive Milik Madrasah</h2>
+        <ul>
+          <li>Seluruh berkas bukti otentik disimpan pada akun <strong>Google Drive milik madrasah sendiri</strong> melalui otorisasi OAuth 2.0 (<code>drive.file</code>). Madrasah tetap menjadi pemilik sah atas seluruh dokumen yang diunggah.</li>
+          <li>Madrasah bertanggung jawab menyediakan kapasitas penyimpanan Google Drive yang memadai dan menggunakan akun Google yang mengizinkan berbagi tautan (<em>"anyone with the link"</em>) apabila ingin memanfaatkan pratinjau bukti di dalam portal.</li>
+          <li>Pengelola madrasah bertanggung jawab mengevaluasi sensitivitas dokumen yang diunggah dan mencabut izin berbagi atau menghapus folder <code>PKKM - &lt;Nama Madrasah&gt;</code> di Google Drive apabila layanan tidak lagi digunakan.</li>
+        </ul>
+
+        <h2>5. Masa Langganan, Mode Read-Only &amp; Penangguhan</h2>
+        <ul>
+          <li><strong>Read-Only / Export Grace Mode:</strong> Apabila masa aktif langganan (<code>subscription_until</code>) berakhir, workspace secara otomatis memasuki mode <strong>Read-Only / Export Grace Mode</strong>. Pengguna tetap dapat masuk, melihat arsip bukti dan nilai, mencetak PDF hasil PKKM, serta mengunduh cadangan penuh JSON; namun operasi penambahan atau perubahan data diblokir hingga langganan diperpanjang.</li>
+          <li><strong>Penangguhan Administratif:</strong> Pengelola layanan berhak menangguhkan sementara akses workspace apabila terjadi pelanggaran berat terhadap ketentuan ini atau penyalahgunaan keamanan.</li>
+        </ul>
+
+        <h2>6. Penghapusan Workspace &amp; Cadangan Data</h2>
+        <p>
+          Madrasah dapat meminta penghapusan permanen workspace kapan saja. Kami menganjurkan Admin Madrasah untuk terlebih dahulu mengunduh cadangan JSON dan dokumen PDF yang dibutuhkan. Rincian penghapusan basis data, status berkas Google Drive, dan retensi backup <strong>Cloudflare D1 Time Travel</strong> dijelaskan pada halaman <a href="/privacy">Kebijakan Privasi</a>.
+        </p>
+
+        <h2>7. Ketersediaan Layanan &amp; Batasan Tanggung Jawab</h2>
+        <p>
+          PKKM SaaS dioperasikan menggunakan infrastruktur Cloudflare Workers dan Cloudflare D1 dengan upaya terbaik untuk menjaga keandalan dan keamanan data. Kami tidak bertanggung jawab atas gangguan layanan pihak ketiga (termasuk Google Drive atau konektivitas internet pengguna) maupun kehilangan data akibat kesalahan operasional pengguna atau penghapusan berkas secara langsung di akun Google Drive madrasah.
+        </p>
+
+        <h2>8. Kontak</h2>
+        <p>
+          Pertanyaan terkait Ketentuan Layanan, onboarding madrasah, atau dukungan teknis dapat dikirimkan ke
+          <strong>support@pkkm-saas.id</strong>.
+        </p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer-inner">
+      <div>&copy; PKKM SaaS — Ketentuan Layanan.</div>
+      <div class="footer-links">
+        <a href="/">Beranda</a>
+        <a href="/privacy">Kebijakan Privasi</a>
+        <a href="/terms">Ketentuan Layanan</a>
+        <a href="/superadmin">Super Admin</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

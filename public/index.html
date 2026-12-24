@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="PKKM SaaS — Portal Bukti Otentik dan Penilaian Kinerja Kepala Madrasah multi-madrasah dan multi-tahun dengan penyimpanan Google Drive milik madrasah.">
+  <title>PKKM SaaS — Portal Bukti Otentik &amp; Penilaian Kinerja Kepala Madrasah</title>
+  <link rel="stylesheet" href="/css/public.css">
+  <script type="module" src="/js/landing.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a class="brand-link" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2 3 7v6c0 5 3.8 9.2 9 10 5.2-.8 9-5 9-10V7l-9-5z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+        </span>
+        <span>PKKM SaaS</span>
+      </a>
+      <nav class="site-nav" aria-label="Navigasi utama">
+        <a href="#fitur">Fitur</a>
+        <a href="#google-drive">Integrasi Drive</a>
+        <a href="/privacy">Kebijakan Privasi</a>
+        <a href="/terms">Ketentuan Layanan</a>
+        <a class="nav-cta" href="/superadmin">Konsol Super Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow">SK Dirjen Pendis No. 1111/2019 · Multi-Madrasah &amp; Multi-Tahun</span>
+          <h1>Portal Bukti Otentik &amp; Penilaian Kinerja Kepala Madrasah</h1>
+          <p class="hero-lead">
+            Platform SaaS terpadu bagi madrasah jenjang RA, MI, MTs, dan MA untuk mengelola bukti fisik PKKM lintas tahun, melakukan penilaian oleh pengawas/asesor, dan menerbitkan berkas PDF resmi secara otomatis — dengan seluruh berkas tetap tersimpan di Google Drive milik madrasah sendiri.
+          </p>
+          <div class="hero-metrics">
+            <span class="metric-pill">PKKM Tahunan: 95 Indikator (Maks 380)</span>
+            <span class="metric-pill">PKKM 4 Tahunan: 108 Indikator (Maks 432)</span>
+            <span class="metric-pill">Wajib Login Default &amp; Arsip Multi-Periode</span>
+          </div>
+        </div>
+
+        <aside class="launcher-card" aria-labelledby="launcher-heading">
+          <h2 id="launcher-heading">Masuk ke Portal Madrasah</h2>
+          <p class="launcher-subtitle">
+            Masukkan slug workspace madrasah Anda yang diberikan oleh administrator layanan.
+          </p>
+          <form id="workspace-launcher-form" novalidate>
+            <label class="hidden" for="workspace-slug-input">Slug Workspace Madrasah</label>
+            <div class="slug-input-group">
+              <span class="slug-prefix" aria-hidden="true">/m/</span>
+              <input
+                id="workspace-slug-input"
+                name="slug"
+                type="text"
+                class="slug-input"
+                placeholder="contoh: mts-harapan-bangsa"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+                maxlength="48"
+                required
+              >
+            </div>
+            <p class="launcher-preview">
+              Tujuan portal: <code id="workspace-url-preview">/m/slug-madrasah</code>
+            </p>
+            <p id="workspace-slug-error" class="launcher-error hidden" role="alert"></p>
+            <button type="submit" class="btn btn-primary">Buka Portal Madrasah</button>
+          </form>
+          <p class="launcher-foot">
+            Belum memiliki workspace? Hubungi dukungan layanan kami di bawah untuk aktivasi madrasah Anda.
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <section id="fitur" class="section">
+      <div class="container">
+        <h2 class="section-heading">Dirancang Khusus untuk Siklus PKKM Berkelanjutan</h2>
+        <p class="section-lead">
+          Setiap madrasah memperoleh ruang kerja terisolasi, identitas dan dual logo yang dapat disesuaikan, serta arsip periode historis yang tidak berubah saat terjadi pergantian tahun atau kepala madrasah.
+        </p>
+        <div class="card-grid">
+          <article class="feature-card">
+            <h3>Multi-Periode &amp; Arsip Terkunci</h3>
+            <p>
+              Kelola periode PKKM Tahunan maupun 4 Tahunan tanpa batas tahun. Snapshot nama madrasah, kepala madrasah, dan logo tersimpan tetap pada setiap periode, dilengkapi fitur salin bukti lintas periode.
+            </p>
+          </article>
+          <article class="feature-card">
+            <h3>Penilaian Multi-Asesor &amp; PDF Resmi</h3>
+            <p>
+              Setiap asesor memberi skor dan catatan secara independen dengan dukungan karakter Unicode &amp; Arab, ekspor PDF <em>Hasil PKKM</em> per asesor, serta <em>Rekap Rata-Rata Gabungan</em> otomatis.
+            </p>
+          </article>
+          <article class="feature-card">
+            <h3>Privasi &amp; Keamanan Berlapis</h3>
+            <p>
+              Akses workspace secara bawaan berstatus <strong>Wajib Login</strong>, sesi cookie terisolasi per slug madrasah, header keamanan ketat (CSP), catatan audit aktivitas, serta ekspor backup JSON kapan saja.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="google-drive" class="section section-alt">
+      <div class="container">
+        <h2 class="section-heading">Transparansi Integrasi Google Drive</h2>
+        <p class="section-lead">
+          PKKM SaaS menggunakan model <strong>penyimpanan milik madrasah (Buyer-Owned Google Drive)</strong> agar dokumen bukti otentik selalu berada di bawah kendali penuh akun Google madrasah.
+        </p>
+        <div class="card-grid-2">
+          <div class="info-box">
+            <strong>Hak Akses Minimal (Non-Restricted Scopes)</strong>
+            <p>
+              Aplikasi hanya meminta cakupan <code>https://www.googleapis.com/auth/drive.file</code>, <code>openid</code>, dan <code>email</code>. PKKM SaaS hanya membuat dan mengelola folder <code>PKKM - &lt;Nama Madrasah&gt;</code> beserta berkas bukti yang diunggah melalui aplikasi — tidak pernah membaca atau memodifikasi berkas Google Drive lain milik pengguna.
+            </p>
+          </div>
+          <div class="info-box">
+            <strong>Kepatuhan Kebijakan Data Google API</strong>
+            <p>
+              Penggunaan dan pengiriman informasi yang diterima dari Google API oleh PKKM SaaS sepenuhnya mematuhi <em>Google API Services User Data Policy</em>, termasuk persyaratan <em>Limited Use</em>. Pelajari rincian enkripsi, retensi, dan penghapusan data di halaman <a href="/privacy">Kebijakan Privasi</a>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="dukungan" class="section">
+      <div class="container">
+        <h2 class="section-heading">Dukungan, Onboarding &amp; Kontak</h2>
+        <p class="section-lead">
+          Untuk permintaan onboarding madrasah baru, perpanjangan masa aktif langganan, ekspor data, atau permintaan penghapusan akun/tenant secara permanen, silakan hubungi tim pengelola PKKM SaaS:
+        </p>
+        <div class="card-grid-2">
+          <article class="feature-card">
+            <h3>Kontak Layanan &amp; Privasi</h3>
+            <p>
+              Email dukungan teknis &amp; privasi: <strong>support@pkkm-saas.id</strong><br>
+              Waktu layanan: Senin–Jumat, 08.00–16.00 WIB.
+            </p>
+          </article>
+          <article class="feature-card">
+            <h3>Dokumen Legal &amp; Verifikasi</h3>
+            <p>
+              Tinjau <a href="/privacy">Kebijakan Privasi</a> untuk rincian cakupan <code>drive.file</code>, enkripsi token, dan retensi backup, serta <a href="/terms">Ketentuan Layanan</a> untuk hak dan kewajiban penggunaan.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer-inner">
+      <div>&copy; PKKM SaaS — Platform Penilaian Kinerja Kepala Madrasah Multi-Madrasah &amp; Multi-Tahun.</div>
+      <div class="footer-links">
+        <a href="/">Beranda</a>
+        <a href="/privacy">Kebijakan Privasi</a>
+        <a href="/terms">Ketentuan Layanan</a>
+        <a href="/superadmin">Super Admin</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
