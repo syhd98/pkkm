@@ -360,7 +360,7 @@ export async function deleteTenantPermanently(db, tenantId, superActor) {
     deletedTenantId: tenant.id,
   });
 
-  await db.batch([
+  const results = await db.batch([
     // 1. Ephemeral/auxiliary tables + tenant audit logs + global deletion audit row
     db.prepare("DELETE FROM upload_sessions WHERE tenant_id = ?").bind(tenant.id),
     db.prepare("DELETE FROM oauth_states WHERE tenant_id = ?").bind(tenant.id),
@@ -371,9 +371,12 @@ export async function deleteTenantPermanently(db, tenantId, superActor) {
         `INSERT INTO audit_logs (
           id, tenant_id, period_id, actor_kind, actor_id, actor_label,
           action, target_type, target_id, details_json, created_at
-        ) VALUES (?, NULL, NULL, 'super_admin', ?, ?, 'tenant.delete_permanent', 'tenant', ?, ?, ?)`
+        )
+        SELECT ?, NULL, NULL, 'super_admin', ?, ?, 'tenant.delete_permanent', 'tenant', id, ?, ?
+        FROM tenants
+        WHERE id = ?`
       )
-      .bind(auditId, actorId, actorLabel, tenant.id, detailsJson, now),
+      .bind(auditId, actorId, actorLabel, detailsJson, now, tenant.id),
     // 2. Period & user child tables (ON DELETE RESTRICT)
     db.prepare("DELETE FROM evidence_files WHERE tenant_id = ?").bind(tenant.id),
     db.prepare("DELETE FROM indicator_scores WHERE tenant_id = ?").bind(tenant.id),
@@ -396,6 +399,10 @@ export async function deleteTenantPermanently(db, tenantId, superActor) {
     db.prepare("DELETE FROM tenants WHERE id = ?").bind(tenant.id),
   ]);
 
+  if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
+    throw new RepoError("NOT_FOUND", "Tenant tidak ditemukan.", 404);
+  }
+
   return { deleted: true, tenantId: tenant.id, slug: tenant.slug, auditId };
 }
 
@@ -411,7 +418,7 @@ export async function saveTenantLogo(
   bytes,
   applyToActivePeriod = true
 ) {
-  const cols = LOGO_COLUMNS[assetKey];
+  const cols = Object.hasOwn(LOGO_COLUMNS, assetKey) ? LOGO_COLUMNS[assetKey] : null;
   if (!cols) {
     throw new RepoError("INVALID_ASSET_KEY", "Jenis logo tidak valid.", 400);
   }
@@ -736,17 +743,24 @@ export async function setPeriodLocked(db, tenantId, periodId, locked) {
  * Atomically swaps the tenant's active period so idx_one_active_period never collides.
  */
 export async function setActivePeriod(db, tenantId, periodId) {
-  const target = await getPeriod(db, tenantId, periodId);
-  if (!target) {
+  if (!tenantId || !periodId) {
     throw new RepoError("NOT_FOUND", "Periode tidak ditemukan.", 404);
   }
   const now = new Date().toISOString();
   const results = await db.batch([
     db
       .prepare(
-        "UPDATE assessment_periods SET is_active = 0, updated_at = ? WHERE tenant_id = ? AND is_active = 1 AND deleted_at IS NULL"
+        `UPDATE assessment_periods
+         SET is_active = 0, updated_at = ?
+         WHERE tenant_id = ?
+           AND is_active = 1
+           AND deleted_at IS NULL
+           AND EXISTS (
+             SELECT 1 FROM assessment_periods
+             WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL
+           )`
       )
-      .bind(now, tenantId),
+      .bind(now, tenantId, tenantId, periodId),
     db
       .prepare(
         "UPDATE assessment_periods SET is_active = 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL"
@@ -804,12 +818,15 @@ export async function restorePeriod(db, tenantId, periodId) {
   if (!existing) {
     throw new RepoError("NOT_FOUND", "Periode tidak ditemukan.", 404);
   }
+  if (existing.deleted_at === null) {
+    return existing;
+  }
   const now = new Date().toISOString();
   await db
     .prepare(
       `UPDATE assessment_periods
        SET deleted_at = NULL, is_active = 0, updated_at = ?
-       WHERE tenant_id = ? AND id = ?`
+       WHERE tenant_id = ? AND id = ? AND deleted_at IS NOT NULL`
     )
     .bind(now, tenantId, periodId)
     .run();

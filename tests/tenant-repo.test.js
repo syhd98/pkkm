@@ -167,10 +167,13 @@ describe("tenantRepo.js", () => {
     expect((await getTenantById(env.DB, created.tenant.id))?.slug).toBe("madrasah-a");
     expect(await getTenantBySlug(env.DB, "missing-tenant")).toBeNull();
 
-    // Reject weak password, invalid slug, duplicate slug without partial rows
+    // Reject weak password, invalid slug, duplicate slug, and colliding assessor username without partial rows
     await expect(
       createTenantWithInitialPeriodAndAdmin(env.DB, tenantInputB({ slug: "api" }))
     ).rejects.toMatchObject({ code: "INVALID_SLUG" });
+    await expect(
+      createTenantWithInitialPeriodAndAdmin(env.DB, tenantInputB({ slug: "madrasah-a" }))
+    ).rejects.toMatchObject({ code: "SLUG_EXISTS", status: 409 });
     await expect(
       createTenantWithInitialPeriodAndAdmin(
         env.DB,
@@ -187,7 +190,11 @@ describe("tenantRepo.js", () => {
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
 
     const countTenants = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM tenants").first();
+    const countPeriods = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM assessment_periods").first();
+    const countUsers = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM users").first();
     expect(countTenants.cnt).toBe(1);
+    expect(countPeriods.cnt).toBe(1);
+    expect(countUsers.cnt).toBe(2);
   });
 
   it("strictly isolates Tenant A and Tenant B periods, users, scores, assets, and Drive ref counts", async () => {
@@ -311,9 +318,15 @@ describe("tenantRepo.js", () => {
     expect(gcSoftDeleted.deletedCount).toBe(0);
     expect(await getTenantAsset(env.DB, a.tenant.id, l3.id)).not.toBeNull();
 
-    // Rejects invalid asset key, mime type, and > 512 KB payloads
+    // Rejects invalid / prototype asset keys, mime type, and > 512 KB payloads
     await expect(
       saveTenantLogo(env.DB, a.tenant.id, "bad_key", "image/png", makeLogoBytes(1), false)
+    ).rejects.toMatchObject({ code: "INVALID_ASSET_KEY" });
+    await expect(
+      saveTenantLogo(env.DB, a.tenant.id, "toString", "image/png", makeLogoBytes(1), false)
+    ).rejects.toMatchObject({ code: "INVALID_ASSET_KEY" });
+    await expect(
+      saveTenantLogo(env.DB, a.tenant.id, "constructor", "image/png", makeLogoBytes(1), false)
     ).rejects.toMatchObject({ code: "INVALID_ASSET_KEY" });
     await expect(
       saveTenantLogo(env.DB, a.tenant.id, "pkkm_logo", "image/svg+xml", makeLogoBytes(1), false)
@@ -469,13 +482,34 @@ describe("tenantRepo.js", () => {
     expect(updated.pkkm_mode).toBe("4_tahunan");
     expect(updated.headmaster_name_snapshot).toBe("Kepala Baru");
 
-    // Soft-delete clears is_active, hides from listPeriods, and restorePeriod keeps is_active = 0
+    // Soft-delete clears is_active and hides from listPeriods
     await softDeletePeriod(env.DB, a.tenant.id, a.period.id);
     expect(await getPeriod(env.DB, a.tenant.id, a.period.id)).toBeNull();
+    expect(await getActivePeriod(env.DB, a.tenant.id)).toBeNull();
     expect((await listPeriods(env.DB, a.tenant.id)).map((p) => p.id)).toEqual([p2.id]);
+
+    // Activate p2, then confirm setActivePeriod on soft-deleted/nonexistent period preserves p2 atomically
+    await setActivePeriod(env.DB, a.tenant.id, p2.id);
+    expect((await getActivePeriod(env.DB, a.tenant.id))?.id).toBe(p2.id);
+    await expect(setActivePeriod(env.DB, a.tenant.id, a.period.id)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+    await expect(setActivePeriod(env.DB, a.tenant.id, "nonexistent-period")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+    expect((await getActivePeriod(env.DB, a.tenant.id))?.id).toBe(p2.id);
+
+    // restorePeriod on an already active non-deleted period preserves is_active = 1
+    expect((await restorePeriod(env.DB, a.tenant.id, p2.id)).is_active).toBe(1);
+    expect((await getActivePeriod(env.DB, a.tenant.id))?.id).toBe(p2.id);
+
+    // restorePeriod on soft-deleted period clears deleted_at and keeps is_active = 0
     const restored = await restorePeriod(env.DB, a.tenant.id, a.period.id);
     expect(restored.deleted_at).toBeNull();
     expect(restored.is_active).toBe(0);
+    expect((await getActivePeriod(env.DB, a.tenant.id))?.id).toBe(p2.id);
   });
 
   it("seeds period_assessors once on first write and freezes it against later user default changes", async () => {
