@@ -1,5 +1,223 @@
+import { applySecurityHeaders, jsonResponse } from "./lib/http.js";
+import { RepoError } from "./db/tenantRepo.js";
+import {
+  handleSuperAuditLogs,
+  handleSuperCreateTenant,
+  handleSuperDeleteTenant,
+  handleSuperExportTenant,
+  handleSuperListTenants,
+  handleSuperLogin,
+  handleSuperLogout,
+  handleSuperMe,
+  handleSuperPatchTenant,
+  handleSuperResetAdminPassword,
+} from "./routes/super.js";
+import {
+  handleTenantBootstrap,
+  handleTenantChangePassword,
+  handleTenantLogin,
+  handleTenantLogout,
+  handleTenantMe,
+} from "./routes/tenantAuth.js";
+import {
+  handleCreateUser,
+  handleListUsers,
+  handlePatchUser,
+  handleResetUserPassword,
+  handleServeAsset,
+  handleTenantAuditLogs,
+  handleTenantExport,
+  handleUpdateSettings,
+  handleUploadAsset,
+} from "./routes/tenantSettings.js";
+import {
+  handleActivatePeriod,
+  handleCreatePeriod,
+  handleDeletePeriod,
+  handleListPeriods,
+  handleLockPeriod,
+  handlePatchPeriod,
+} from "./routes/periods.js";
+
+function decodeSegment(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw new RepoError("INVALID_URL", "Segment URL tidak valid.", 400);
+  }
+}
+
+function notFound() {
+  return jsonResponse({ error: "NOT_FOUND", message: "Endpoint tidak ditemukan." }, 404);
+}
+
+function methodNotAllowed() {
+  return jsonResponse({ error: "METHOD_NOT_ALLOWED", message: "Metode HTTP tidak diizinkan." }, 405);
+}
+
+async function routeSuperApi(request, env, segments) {
+  const { method } = request;
+  // segments after /api/super
+  if (segments.length === 1) {
+    const [head] = segments;
+    if (head === "login") return method === "POST" ? handleSuperLogin(request, env) : methodNotAllowed();
+    if (head === "logout") return method === "POST" ? handleSuperLogout(request) : methodNotAllowed();
+    if (head === "me") return method === "GET" ? handleSuperMe(request, env) : methodNotAllowed();
+    if (head === "tenants") {
+      if (method === "GET") return handleSuperListTenants(request, env);
+      if (method === "POST") return handleSuperCreateTenant(request, env);
+      return methodNotAllowed();
+    }
+    if (head === "audit-logs") {
+      return method === "GET" ? handleSuperAuditLogs(request, env) : methodNotAllowed();
+    }
+  }
+
+  if (segments.length === 2 && segments[0] === "tenants") {
+    const tenantId = decodeSegment(segments[1]);
+    if (method === "PATCH") return handleSuperPatchTenant(request, env, tenantId);
+    if (method === "DELETE") return handleSuperDeleteTenant(request, env, tenantId);
+    return methodNotAllowed();
+  }
+
+  if (segments.length === 3 && segments[0] === "tenants") {
+    const tenantId = decodeSegment(segments[1]);
+    const action = segments[2];
+    if (action === "reset-admin-password") {
+      return method === "POST"
+        ? handleSuperResetAdminPassword(request, env, tenantId)
+        : methodNotAllowed();
+    }
+    if (action === "export") {
+      return method === "GET" ? handleSuperExportTenant(request, env, tenantId) : methodNotAllowed();
+    }
+  }
+
+  return notFound();
+}
+
+async function routeTenantApi(request, env, slug, segments) {
+  const { method } = request;
+  if (segments.length === 1) {
+    const [head] = segments;
+    if (head === "bootstrap") {
+      return method === "GET" ? handleTenantBootstrap(request, env, slug) : methodNotAllowed();
+    }
+    if (head === "me") {
+      return method === "GET" ? handleTenantMe(request, env, slug) : methodNotAllowed();
+    }
+    if (head === "login") {
+      return method === "POST" ? handleTenantLogin(request, env, slug) : methodNotAllowed();
+    }
+    if (head === "logout") {
+      return method === "POST" ? handleTenantLogout(request, env, slug) : methodNotAllowed();
+    }
+    if (head === "password") {
+      return method === "PUT" ? handleTenantChangePassword(request, env, slug) : methodNotAllowed();
+    }
+    if (head === "settings") {
+      return method === "PUT" ? handleUpdateSettings(request, env, slug) : methodNotAllowed();
+    }
+    if (head === "users") {
+      if (method === "GET") return handleListUsers(request, env, slug);
+      if (method === "POST") return handleCreateUser(request, env, slug);
+      return methodNotAllowed();
+    }
+    if (head === "periods") {
+      if (method === "GET") return handleListPeriods(request, env, slug);
+      if (method === "POST") return handleCreatePeriod(request, env, slug);
+      return methodNotAllowed();
+    }
+    if (head === "export") {
+      return method === "GET" ? handleTenantExport(request, env, slug) : methodNotAllowed();
+    }
+    if (head === "audit-logs") {
+      return method === "GET" ? handleTenantAuditLogs(request, env, slug) : methodNotAllowed();
+    }
+  }
+
+  if (segments.length === 2) {
+    const [head, rawId] = segments;
+    const id = decodeSegment(rawId);
+    if (head === "users") {
+      return method === "PATCH" ? handlePatchUser(request, env, slug, id) : methodNotAllowed();
+    }
+    if (head === "assets") {
+      if (method === "POST") return handleUploadAsset(request, env, slug, id);
+      if (method === "GET") return handleServeAsset(request, env, slug, id);
+      return methodNotAllowed();
+    }
+    if (head === "periods") {
+      if (method === "PATCH") return handlePatchPeriod(request, env, slug, id);
+      if (method === "DELETE") return handleDeletePeriod(request, env, slug, id);
+      return methodNotAllowed();
+    }
+  }
+
+  if (segments.length === 3) {
+    const [head, rawId, action] = segments;
+    const id = decodeSegment(rawId);
+    if (head === "users" && action === "reset-password") {
+      return method === "POST"
+        ? handleResetUserPassword(request, env, slug, id)
+        : methodNotAllowed();
+    }
+    if (head === "periods" && action === "activate") {
+      return method === "POST" ? handleActivatePeriod(request, env, slug, id) : methodNotAllowed();
+    }
+    if (head === "periods" && action === "lock") {
+      return method === "POST" ? handleLockPeriod(request, env, slug, id) : methodNotAllowed();
+    }
+  }
+
+  return notFound();
+}
+
+async function handleApiRequest(request, env, pathname) {
+  const parts = pathname.split("/").filter(Boolean); // ["api", ...]
+  if (parts[1] === "super") {
+    return routeSuperApi(request, env, parts.slice(2));
+  }
+  if (parts[1] === "m" && parts.length >= 4) {
+    const slug = decodeSegment(parts[2]).toLowerCase();
+    return routeTenantApi(request, env, slug, parts.slice(3));
+  }
+  return notFound();
+}
+
 export default {
-  fetch() {
-    return new Response("ok");
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname.startsWith("/api/")) {
+        return await handleApiRequest(request, env, url.pathname);
+      }
+
+      if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
+        const assetRes = await env.ASSETS.fetch(request);
+        return applySecurityHeaders(assetRes);
+      }
+
+      return notFound();
+    } catch (err) {
+      if (err instanceof RepoError) {
+        return jsonResponse({ error: err.code, message: err.message }, err.status);
+      }
+      if (err?.name === "HttpBodyError" && Number.isInteger(err.status)) {
+        return jsonResponse({ error: err.code || "BAD_REQUEST", message: err.message }, err.status);
+      }
+      console.error(
+        JSON.stringify({
+          event: "unhandled_error",
+          method: request.method,
+          path: url.pathname,
+          message: String(err?.message ?? err),
+        })
+      );
+      return jsonResponse(
+        { error: "INTERNAL_ERROR", message: "Terjadi kesalahan internal server." },
+        500
+      );
+    }
   },
 };
