@@ -480,13 +480,20 @@ function initBrowserModule() {
     );
   }
 
-  function openModalEl(modalId, html) {
+  function openModalEl(modalId, html, ariaLabel = "") {
     if (!uploadLock.canOpenModal()) return null;
     const el = document.getElementById(modalId);
     if (!el) return null;
     if (!closeAllEvidenceModals()) return null;
     delete el.dataset.locked;
     el.innerHTML = html;
+    const resolvedLabel =
+      String(ariaLabel || "").trim() ||
+      el.querySelector(".modal-title")?.textContent?.trim() ||
+      "";
+    if (resolvedLabel) {
+      el.setAttribute("aria-label", resolvedLabel);
+    }
     el.classList.remove("hidden");
     activeModalId = modalId;
 
@@ -1424,7 +1431,8 @@ function initBrowserModule() {
             <button type="button" class="btn btn-danger" id="ev-delete-confirm">Ya, Hapus Bukti</button>
           </div>
         </div>
-      `
+      `,
+      "Konfirmasi Hapus Bukti"
     );
     if (!modal) return;
 
@@ -1517,7 +1525,7 @@ function initBrowserModule() {
       </div>
 
       ${
-        isConnected
+        isConnected || (isError && Boolean(tenant.gdrive_email))
           ? `<div class="banner banner-amber" style="margin-bottom:14px">
                <div class="banner-body">
                  <div class="banner-title">Peringatan Ganti Akun Google Drive</div>
@@ -1534,7 +1542,7 @@ function initBrowserModule() {
 
       <div class="row-actions" style="margin-bottom:14px">
         <button type="button" class="btn btn-primary" id="btn-gdrive-connect" ${disabledAttr}>
-          ${isConnected ? "Ganti Akun Google Drive" : "Hubungkan Google Drive"}
+          ${isConnected ? "Ganti Akun Google Drive" : isError ? "Hubungkan Ulang Google Drive" : "Hubungkan Google Drive"}
         </button>
         ${
           isConnected || isError
@@ -1554,7 +1562,7 @@ function initBrowserModule() {
     const oauthStartUrl = `/api/m/${encodeURIComponent(slug)}/gdrive/oauth/start`;
     target.querySelector("#btn-gdrive-connect")?.addEventListener("click", () => {
       if (subExpired) return;
-      if (!isConnected) {
+      if (!tenant.gdrive_email) {
         window.location.assign(oauthStartUrl);
         return;
       }
@@ -1579,7 +1587,8 @@ function initBrowserModule() {
               <button type="button" class="btn btn-primary" id="btn-confirm-gdrive-oauth">Lanjutkan ke Google</button>
             </div>
           </div>
-        `
+        `,
+        "Hubungkan Ulang / Ganti Akun Drive"
       );
       modal?.querySelector("#btn-confirm-gdrive-oauth")?.addEventListener("click", () => {
         window.location.assign(oauthStartUrl);
@@ -1607,15 +1616,16 @@ function initBrowserModule() {
         showToast({ message: "Uji koneksi Google Drive berhasil.", tone: "success" });
       } catch (err) {
         const isRestricted = err?.code === "GDRIVE_RESTRICTED_DOMAIN" || err?.data?.restrictedDomain;
-        resultBox.className = "banner banner-red";
-        resultBox.innerHTML = `
+        const isInvalidGrant = err?.code === "GDRIVE_INVALID_GRANT";
+        const errMessage = err?.message || "Gagal menguji koneksi Google Drive.";
+        const errHtml = `
           <div class="banner-body">
             <div class="banner-title">${esc(
               isRestricted
                 ? "Domain Google Workspace Membatasi Berbagi Tautan"
                 : "Uji Koneksi Gagal"
             )}</div>
-            <div>${esc(err?.message || "Gagal menguji koneksi Google Drive.")}</div>
+            <div>${esc(errMessage)}</div>
             ${
               isRestricted
                 ? `<div class="field-hint" style="margin-top:6px;color:inherit">Saran: Hubungkan akun Google pribadi atau akun Workspace yang mengizinkan opsi berbagi <em>siapa saja yang memiliki link</em>.</div>`
@@ -1623,6 +1633,19 @@ function initBrowserModule() {
             }
           </div>
         `;
+        resultBox.className = "banner banner-red";
+        resultBox.innerHTML = errHtml;
+        if (isInvalidGrant) {
+          showToast({ message: errMessage, tone: "error" });
+          if (typeof refreshData === "function") {
+            await refreshData({ preserveView: true });
+            const freshResultBox = document.getElementById("gdrive-test-result");
+            if (freshResultBox) {
+              freshResultBox.className = "banner banner-red";
+              freshResultBox.innerHTML = errHtml;
+            }
+          }
+        }
       } finally {
         btn.disabled = false;
       }
@@ -1651,9 +1674,13 @@ function initBrowserModule() {
               <button type="button" class="btn btn-danger" id="btn-confirm-gdrive-disconnect">Ya, Putuskan</button>
             </div>
           </div>
-        `
+        `,
+        "Putuskan Koneksi Google Drive?"
       );
-      modal?.querySelector("#btn-confirm-gdrive-disconnect")?.addEventListener("click", async () => {
+      const confirmDisconnectBtn = modal?.querySelector("#btn-confirm-gdrive-disconnect");
+      confirmDisconnectBtn?.addEventListener("click", async () => {
+        if (confirmDisconnectBtn.disabled) return;
+        confirmDisconnectBtn.disabled = true;
         try {
           await apiFetch(`/api/m/${encodeURIComponent(slug)}/gdrive/disconnect`, {
             method: "POST",
@@ -1664,6 +1691,7 @@ function initBrowserModule() {
             await refreshData({ preserveView: true });
           }
         } catch (err) {
+          confirmDisconnectBtn.disabled = false;
           showToast({
             message: err?.message || "Gagal memutuskan koneksi Google Drive.",
             tone: "error",

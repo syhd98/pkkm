@@ -852,6 +852,8 @@ export function renderAdminSettings(container, ctx) {
 
   function openUserModal(existing) {
     const isEdit = Boolean(existing);
+    const meId = state.user?.id;
+    const isSelfEdit = isEdit && existing.id === meId;
     openModal({
       title: isEdit ? `Edit Akun: @${existing.username}` : "Tambah Akun Asesor / Admin",
       bodyHtml: `
@@ -879,10 +881,15 @@ export function renderAdminSettings(container, ctx) {
             </div>
             <div class="field">
               <label for="usr-role">Peran</label>
-              <select id="usr-role" class="select">
+              <select id="usr-role" class="select" ${isSelfEdit ? "disabled" : ""}>
                 <option value="assessor" ${existing?.role !== "admin" ? "selected" : ""}>Asesor / Penilai</option>
                 <option value="admin" ${existing?.role === "admin" ? "selected" : ""}>Admin Madrasah</option>
               </select>
+              ${
+                isSelfEdit
+                  ? `<div class="field-hint">Peran akun Anda sendiri tidak dapat diturunkan.</div>`
+                  : ""
+              }
             </div>
           </div>
           <div class="form-grid">
@@ -912,14 +919,17 @@ export function renderAdminSettings(container, ctx) {
       errBox?.classList.add("hidden");
       try {
         if (isEdit) {
+          const patchPayload = {
+            display_name: form.querySelector("#usr-display")?.value.trim(),
+            default_nama_penilai: form.querySelector("#usr-nama-penilai")?.value.trim(),
+            default_nip: form.querySelector("#usr-nip")?.value.trim(),
+          };
+          if (!isSelfEdit) {
+            patchPayload.role = form.querySelector("#usr-role")?.value;
+          }
           await apiFetch(`/api/m/${encodeURIComponent(slug)}/users/${encodeURIComponent(existing.id)}`, {
             method: "PATCH",
-            json: {
-              display_name: form.querySelector("#usr-display")?.value.trim(),
-              role: form.querySelector("#usr-role")?.value,
-              default_nama_penilai: form.querySelector("#usr-nama-penilai")?.value.trim(),
-              default_nip: form.querySelector("#usr-nip")?.value.trim(),
-            },
+            json: patchPayload,
           });
           showToast({ message: "Data akun berhasil diperbarui.", tone: "success" });
         } else {

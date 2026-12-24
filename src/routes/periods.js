@@ -305,6 +305,10 @@ export async function handleCopyPeriodEvidence(request, env, slug, periodId) {
       WHERE EXISTS (
         SELECT 1 FROM assessment_periods
         WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL AND is_locked = 0
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM evidence_files
+        WHERE tenant_id = ? AND period_id = ? AND indicator_code = ? AND slot_key = ? AND drive_file_id = ?
       )`
     ).bind(
       crypto.randomUUID(),
@@ -326,7 +330,12 @@ export async function handleCopyPeriodEvidence(request, env, slug, periodId) {
       nowIso,
       nowIso,
       tenant.id,
-      targetPeriod.id
+      targetPeriod.id,
+      tenant.id,
+      targetPeriod.id,
+      src.indicator_code,
+      src.slot_key,
+      src.drive_file_id
     )
   );
 
@@ -363,7 +372,7 @@ export async function handleCopyPeriodEvidence(request, env, slug, periodId) {
   );
 
   const results = await env.DB.batch(statements);
-  if (toCopy.length > 0 && (results[0]?.meta?.changes ?? 0) === 0) {
+  if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
     const freshTarget = await getPeriod(env.DB, tenant.id, targetPeriod.id);
     if (!freshTarget) {
       throw new RepoError("PERIOD_NOT_FOUND", "Periode tujuan tidak ditemukan.", 404);
@@ -381,12 +390,13 @@ export async function handleCopyPeriodEvidence(request, env, slug, periodId) {
   for (let i = 0; i < toCopy.length; i += 1) {
     copiedCount += results[i]?.meta?.changes ?? 0;
   }
+  const raceSkipped = toCopy.length - copiedCount;
 
   return jsonResponse({
     ok: true,
     sourcePeriodId: sourcePeriod.id,
     targetPeriodId: targetPeriod.id,
     copiedCount,
-    skippedCount,
+    skippedCount: skippedCount + raceSkipped,
   });
 }

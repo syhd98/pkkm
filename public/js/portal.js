@@ -1935,10 +1935,12 @@ function renderCetakView() {
 
 function renderFooter() {
   if (!els.portalFooter) return;
+  const madrasahName =
+    state.activePeriod?.madrasah_name_snapshot || state.tenant?.name || "Portal PKKM";
   const addr = state.activePeriod?.address_footer_snapshot || state.tenant?.address_footer || "";
   const accred = state.activePeriod?.accreditation_badge_snapshot || state.tenant?.accreditation_badge || "";
   els.portalFooter.innerHTML = `
-    <span>${esc(state.tenant?.name || "Portal PKKM")}${accred ? ` &bull; Akreditasi ${esc(accred)}` : ""}${addr ? ` &bull; ${esc(addr)}` : ""}</span>
+    <span>${esc(madrasahName)}${accred ? ` &bull; Akreditasi ${esc(accred)}` : ""}${addr ? ` &bull; ${esc(addr)}` : ""}</span>
     <span>Instrumen Juknis ${esc(TEMPLATE_VERSION)}</span>
   `;
 }

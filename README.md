@@ -10,7 +10,7 @@ Mendukung jenjang **RA, MI, MTs, dan MA**, periode tak terbatas lintas tahun den
 
 ## Arsitektur
 
-- **Runtime & Static Hosting:** Cloudflare Workers Paid (`src/worker.js`) + Static Assets (`public/`, `html_handling: "none"`, `run_worker_first` pada `/`, `/*.html`, `/api/*`, `/m/*`, `/superadmin`, `/privacy`, `/terms`).
+- **Runtime & Static Hosting:** Cloudflare Workers Paid (`src/worker.js`) + Static Assets (`public/`, `html_handling: "none"`, `run_worker_first` pada `/`, `/*.html`, `/api/*`, `/m/*`, `/superadmin`, `/superadmin/`, `/privacy`, `/privacy/`, `/terms`, `/terms/`).
 - **Database:** Satu Cloudflare D1 database (`pkkm-saas-db`) dengan isolasi `tenant_id` & `period_id`, composite foreign keys, partial unique index untuk periode aktif, serta backup otomatis Cloudflare D1 Time Travel (hingga 30 hari pada Workers Paid).
 - **Penyimpanan Bukti:** Google Drive milik masing-masing madrasah (`PKKM - <Nama Madrasah> / <Periode> / <Kode Indikator>`), ditandai dengan `appProperties` agar bebas duplikasi folder dan terlindungi ref-count sebelum pemindahan ke Drive Trash.
 - **Keamanan:**
@@ -137,10 +137,10 @@ Pastikan domain kustom sama persis dengan nilai secret `APP_ORIGIN`.
 npm run deploy
 ```
 Verifikasi pasca-deploy bahwa rute publik berikut mengembalikan HTTP `200` (tanpa redirect `307`) disertai header `Content-Security-Policy` dan `X-Content-Type-Options: nosniff`:
-- `https://<APP_ORIGIN>/`
-- `https://<APP_ORIGIN>/privacy`
-- `https://<APP_ORIGIN>/terms`
-- `https://<APP_ORIGIN>/superadmin`
+- `<APP_ORIGIN>/`
+- `<APP_ORIGIN>/privacy`
+- `<APP_ORIGIN>/terms`
+- `<APP_ORIGIN>/superadmin`
 
 ---
 
@@ -150,18 +150,18 @@ Verifikasi pasca-deploy bahwa rute publik berikut mengembalikan HTTP `200` (tanp
 1. Buka **Google Cloud Console → APIs & Services → Library** dan aktifkan **Google Drive API**.
 2. Buka **APIs & Services → Credentials → Create Credentials → OAuth client ID** (tipe **Web application**).
 3. Isi **Authorized JavaScript origins**:
-   - `https://<APP_ORIGIN>`
+   - `<APP_ORIGIN>`
 4. Isi **Authorized redirect URIs** (satu callback tetap untuk seluruh madrasah):
-   - `https://<APP_ORIGIN>/api/oauth/google/callback`
+   - `<APP_ORIGIN>/api/oauth/google/callback`
 5. Simpan `Client ID` dan `Client Secret` ke Cloudflare secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
 
 ### 2. Konfigurasi OAuth Consent Screen (External / Production)
 1. **App name:** `PKKM SaaS`
 2. **User support email & Developer contact:** email dukungan resmi Anda.
-3. **Authorized domains:** domain utama `<APP_ORIGIN>` (verifikasi kepemilikan domain via Google Search Console).
-4. **Application home page:** `https://<APP_ORIGIN>/`
-5. **Privacy policy link:** `https://<APP_ORIGIN>/privacy`
-6. **Terms of service link:** `https://<APP_ORIGIN>/terms`
+3. **Authorized domains:** domain utama `<APP_DOMAIN>` (misalnya `pkkm.domainanda.id`, verifikasi kepemilikan domain via Google Search Console).
+4. **Application home page:** `<APP_ORIGIN>/`
+5. **Privacy policy link:** `<APP_ORIGIN>/privacy`
+6. **Terms of service link:** `<APP_ORIGIN>/terms`
 7. **Scopes (Non-Restricted — hindari scope `drive` penuh!):**
    - `https://www.googleapis.com/auth/drive.file`
    - `openid`
@@ -170,7 +170,7 @@ Verifikasi pasca-deploy bahwa rute publik berikut mengembalikan HTTP `200` (tanp
 ### 3. Checklist Pengajuan Google OAuth Production Verification
 - [ ] Halaman `/`, `/privacy`, dan `/terms` dapat diakses publik (`200 OK`, HTTPS valid, tanpa login).
 - [ ] Halaman `/privacy` menampilkan pengungkapan kepatuhan **Google API Services User Data Policy & Limited Use** untuk `drive.file`, enkripsi `AES-256-GCM`, ekspor JSON, peringatan izin tautan *"anyone with the link"* pada Google Drive pembeli saat penghapusan tenant, dan retensi backup **Cloudflare D1 Time Travel** (hingga 30 hari).
-- [ ] Domain `<APP_ORIGIN>` terverifikasi di Google Search Console dengan akun Google Cloud yang sama.
+- [ ] Domain `<APP_DOMAIN>` (misalnya `pkkm.domainanda.id`) terverifikasi di Google Search Console dengan akun Google Cloud yang sama.
 - [ ] Siapkan video demo singkat (unlisted YouTube) yang menampilkan: login Admin Madrasah di `/m/<slug>` → klik Hubungkan Google Drive → layar persetujuan OAuth dengan Client ID terlihat di URL → unggah satu berkas bukti ke folder `PKKM - <Nama Madrasah>` → pratinjau berkas → putuskan koneksi.
 
 ### 4. Verifikasi Smoke Langsung Upload Drive (Setelah Kredensial OAuth Terpasang)

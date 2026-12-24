@@ -48,12 +48,12 @@ function assertSafeDriveId(value, fieldName) {
   return value;
 }
 
-function assertGoogleUploadUrl(uploadUrl) {
+function assertGoogleUploadUrl(uploadUrl, errorStatus = 400) {
   if (typeof uploadUrl !== "string" || !uploadUrl.startsWith(GOOGLE_API_URL_PREFIX)) {
     throw new GDriveError(
       "GDRIVE_INVALID_UPLOAD_URL",
       "URL upload Google Drive tidak valid.",
-      400
+      errorStatus
     );
   }
   let parsed;
@@ -63,19 +63,20 @@ function assertGoogleUploadUrl(uploadUrl) {
     throw new GDriveError(
       "GDRIVE_INVALID_UPLOAD_URL",
       "URL upload Google Drive tidak valid.",
-      400
+      errorStatus
     );
   }
   if (
     parsed.protocol !== "https:" ||
     parsed.origin !== GOOGLE_API_ORIGIN ||
     parsed.username ||
-    parsed.password
+    parsed.password ||
+    !parsed.pathname.startsWith("/upload/")
   ) {
     throw new GDriveError(
       "GDRIVE_INVALID_UPLOAD_URL",
       "URL upload Google Drive tidak valid.",
-      400
+      errorStatus
     );
   }
   return uploadUrl;
@@ -361,7 +362,11 @@ export async function ensureIndicatorFolder(
   const periodId = assertSafeAppPropValue(period?.id, "periodId");
   const safeCode = assertSafeAppPropValue(indicatorCode, "indicatorCode");
   const cleanTag = String(indicatorTag ?? "").trim();
-  const displayName = cleanTag ? `${safeCode} - ${cleanTag}` : safeCode;
+  const escapedCode = safeCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const strippedTag = cleanTag
+    .replace(new RegExp(`^${escapedCode}(?:[\\s\\-\\u2013\\u2014]+|$)`), "")
+    .trim();
+  const displayName = strippedTag ? `${safeCode} - ${strippedTag}` : safeCode;
   return ensureFolder(accessToken, {
     name: displayName,
     parentFolderId: periodFolderId,
@@ -430,14 +435,15 @@ export async function initResumableUpload({
   }
 
   const location = res.headers.get("Location");
-  return assertGoogleUploadUrl(location);
+  await res.body?.cancel?.().catch(() => {});
+  return assertGoogleUploadUrl(location, 502);
 }
 
 /**
  * Proxies a single chunk PUT to a server-stored Google Drive resumable upload URL.
  */
 export async function proxyUploadChunk({ uploadUrl, contentRange, chunkBytes, mimeType }) {
-  const safeUrl = assertGoogleUploadUrl(uploadUrl);
+  const safeUrl = assertGoogleUploadUrl(uploadUrl, 400);
   const safeRange = assertNonEmptyString(contentRange, "contentRange");
   const safeMime = assertNonEmptyString(mimeType, "mimeType");
 
@@ -448,9 +454,11 @@ export async function proxyUploadChunk({ uploadUrl, contentRange, chunkBytes, mi
       "Content-Type": safeMime,
     },
     body: chunkBytes,
+    redirect: "manual",
   });
 
   if (res.status === 308) {
+    await res.body?.cancel?.().catch(() => {});
     return { status: 308, done: false };
   }
   if (res.status === 200 || res.status === 201) {
@@ -555,6 +563,7 @@ export async function setAnyoneReaderPermission(accessToken, driveFileId) {
     },
     body: JSON.stringify({ role: "reader", type: "anyone" }),
   });
+  await res.body?.cancel?.().catch(() => {});
   if (res.ok) {
     return { ok: true };
   }
@@ -606,6 +615,7 @@ export async function trashDriveFile(accessToken, driveFileId) {
     },
     body: JSON.stringify({ trashed: true }),
   });
+  await res.body?.cancel?.().catch(() => {});
   return { trashed: res.ok, status: res.status };
 }
 

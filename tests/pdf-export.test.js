@@ -342,6 +342,48 @@ describe("PKKM Dynamic Unicode/Arabic Dual-Logo PDF Export", () => {
     expect(extracted.fullText).not.toContain("20363427");
   });
 
+  it("generateRekapGabunganPdf rejects assessor whose totalScored mismatches expectedTotal even if isComplete is true", async () => {
+    const mismatchedCombined = {
+      pkkmMode: "tahunan",
+      totalIndicators: 95,
+      maxTotal: 380,
+      completeAssessors: [
+        {
+          userId: "u1",
+          displayName: "Asesor Valid",
+          namaPenilai: "Asesor Valid",
+          isComplete: true,
+          totalScored: 95,
+          totalScore: 300,
+          nilaiHundredths: 7895,
+          nilaiAkhir: 78.95,
+        },
+        {
+          userId: "u2",
+          displayName: "Asesor Mismatched",
+          namaPenilai: "Asesor Mismatched",
+          isComplete: true,
+          totalScored: 94,
+          totalScore: 296,
+          nilaiHundredths: 7789,
+          nilaiAkhir: 77.89,
+        },
+      ],
+    };
+
+    await expect(
+      generateRekapGabunganPdf(
+        PDFLib,
+        fontkit,
+        FONTS,
+        LOGOS,
+        mismatchedCombined,
+        SAMPLE_PERIOD_TAHUNAN,
+        { bidi: BIDI }
+      )
+    ).rejects.toThrow(/minimal 2 asesor/i);
+  });
+
   it("generateCatatanAsesorPdf and buildPdfFilename handle Arabic/Unicode notes, DRAFT header when incomplete, and dynamic filenames", async () => {
     expect(buildPdfFilename("hasil", "mts-al-hidayah", "2027")).toBe(
       "Hasil_PKKM_mts-al-hidayah_2027.pdf"

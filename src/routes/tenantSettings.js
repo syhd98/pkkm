@@ -300,10 +300,19 @@ export async function handlePatchUser(request, env, slug, userId) {
     }
   }
 
+  let nextRole = existing.role;
   if (body.role !== undefined) {
     if (!ALLOWED_ROLES.has(body.role)) {
       throw new RepoError("INVALID_INPUT", "Role harus 'admin' atau 'assessor'.", 400);
     }
+    if (existing.id === admin.id && body.role !== "admin") {
+      throw new RepoError(
+        "CANNOT_DEMOTE_SELF",
+        "Tidak dapat menurunkan peran akun sendiri dari admin.",
+        400
+      );
+    }
+    nextRole = body.role;
     setField("role", body.role);
     if (body.role !== existing.role) {
       revokeSession = true;
@@ -314,6 +323,26 @@ export async function handlePatchUser(request, env, slug, userId) {
     return jsonResponse({ ok: true, user: sanitizeUser(existing) });
   }
 
+  const isRemovingActiveAdmin =
+    existing.role === "admin" &&
+    existing.is_active === 1 &&
+    (nextRole !== "admin" || nextIsActive === 0);
+
+  if (isRemovingActiveAdmin) {
+    const activeAdmins = await env.DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM users WHERE tenant_id = ? AND role = 'admin' AND is_active = 1"
+    )
+      .bind(tenant.id)
+      .first();
+    if (Number(activeAdmins?.cnt ?? 0) <= 1) {
+      throw new RepoError(
+        "LAST_ACTIVE_ADMIN",
+        "Minimal harus ada satu admin madrasah yang aktif.",
+        400
+      );
+    }
+  }
+
   if (revokeSession) {
     updates.push("session_version = session_version + 1");
   }
@@ -321,11 +350,26 @@ export async function handlePatchUser(request, env, slug, userId) {
   setField("updated_at", now);
   bindings.push(tenant.id, existing.id);
 
-  await env.DB.prepare(
-    `UPDATE users SET ${updates.join(", ")} WHERE tenant_id = ? AND id = ?`
+  const lastAdminGuard = isRemovingActiveAdmin
+    ? " AND (SELECT COUNT(*) FROM users WHERE tenant_id = ? AND role = 'admin' AND is_active = 1) > 1"
+    : "";
+  if (isRemovingActiveAdmin) {
+    bindings.push(tenant.id);
+  }
+
+  const updateRes = await env.DB.prepare(
+    `UPDATE users SET ${updates.join(", ")} WHERE tenant_id = ? AND id = ?${lastAdminGuard}`
   )
     .bind(...bindings)
     .run();
+
+  if (isRemovingActiveAdmin && (updateRes.meta?.changes ?? 0) === 0) {
+    throw new RepoError(
+      "LAST_ACTIVE_ADMIN",
+      "Minimal harus ada satu admin madrasah yang aktif.",
+      400
+    );
+  }
 
   const updated = await getUserById(env.DB, tenant.id, existing.id);
   const action =

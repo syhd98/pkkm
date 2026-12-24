@@ -695,6 +695,28 @@ export async function updatePeriod(db, tenantId, periodId, patch) {
     );
   }
 
+  const logoAssetKeys = {
+    school_logo_asset_id: "school_logo",
+    pkkm_logo_asset_id: "pkkm_logo",
+  };
+  for (const [col, val] of entries) {
+    const expectedAssetKey = logoAssetKeys[col];
+    if (!expectedAssetKey || val === null) continue;
+    const asset = await db
+      .prepare(
+        "SELECT id FROM tenant_assets WHERE tenant_id = ? AND id = ? AND asset_key = ?"
+      )
+      .bind(tenantId, val, expectedAssetKey)
+      .first();
+    if (!asset) {
+      throw new RepoError(
+        "INVALID_ASSET_ID",
+        `Aset logo (${expectedAssetKey}) tidak ditemukan atau tidak sesuai untuk madrasah ini.`,
+        400
+      );
+    }
+  }
+
   const now = new Date().toISOString();
   const assignments = entries.map(([col]) => `${col} = ?`).concat("updated_at = ?");
   const values = entries.map(([, val]) => val).concat(now, tenantId, periodId);

@@ -781,4 +781,130 @@ describe("Stage 1 API: Super Admin, Tenant Auth, Settings, Dual Logos, and Perio
     expect(delRes.status).toBe(200);
     expect((await req("/api/m/alpha-mts/bootstrap")).status).toBe(404);
   });
+
+  it("blocks self-demotion (CANNOT_DEMOTE_SELF), last-active-admin removal (LAST_ACTIVE_ADMIN), and invalid/foreign logo UUIDs on PATCH /periods/:id", async () => {
+    await seedSuperAdmin();
+    const superToken = await loginSuper();
+    const { tenantA, tenantB } = await createSampleTenants(superToken);
+
+    const loginA = await req("/api/m/alpha-mts/login", {
+      method: "POST",
+      json: { username: "admin", password: "AdminAlpha!1" },
+    });
+    const cookieA = cookieHeader(makeCookieJar(loginA).pairs);
+    const adminAId = (await loginA.json()).user.id;
+
+    // 1. Self-demotion must be rejected with 400 CANNOT_DEMOTE_SELF
+    const selfDemote = await req(`/api/m/alpha-mts/users/${adminAId}`, {
+      method: "PATCH",
+      cookie: cookieA,
+      json: { role: "assessor" },
+    });
+    expect(selfDemote.status).toBe(400);
+    expect((await selfDemote.json()).error).toBe("CANNOT_DEMOTE_SELF");
+
+    // 2. Concurrent mutual demotion of the last two active admins must reject one with 400 LAST_ACTIVE_ADMIN
+    const createAdmin2 = await req("/api/m/alpha-mts/users", {
+      method: "POST",
+      cookie: cookieA,
+      json: {
+        username: "admin2",
+        displayName: "Admin Kedua",
+        role: "admin",
+        password: "AdminAlpha!2",
+      },
+    });
+    expect(createAdmin2.status).toBe(201);
+    const adminBId = (await createAdmin2.json()).user.id;
+
+    const loginAdmin2 = await req("/api/m/alpha-mts/login", {
+      method: "POST",
+      json: { username: "admin2", password: "AdminAlpha!2" },
+    });
+    const cookieB = cookieHeader(makeCookieJar(loginAdmin2).pairs);
+
+    const [demoteBRes, demoteARes] = await Promise.all([
+      req(`/api/m/alpha-mts/users/${adminBId}`, {
+        method: "PATCH",
+        cookie: cookieA,
+        json: { role: "assessor" },
+      }),
+      req(`/api/m/alpha-mts/users/${adminAId}`, {
+        method: "PATCH",
+        cookie: cookieB,
+        json: { role: "assessor" },
+      }),
+    ]);
+
+    const outcomes = [
+      { status: demoteBRes.status, body: await demoteBRes.json() },
+      { status: demoteARes.status, body: await demoteARes.json() },
+    ];
+    expect(outcomes.some((o) => o.status === 200)).toBe(true);
+    expect(outcomes.some((o) => o.status === 400 && o.body.error === "LAST_ACTIVE_ADMIN")).toBe(true);
+
+    const remainingAdmins = await env.DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM users WHERE tenant_id = ? AND role = 'admin' AND is_active = 1"
+    )
+      .bind(tenantA.tenant.id)
+      .first();
+    expect(Number(remainingAdmins.cnt)).toBe(1);
+
+    // Ensure adminA is active admin for the period logo asset tests below
+    const activeAdmin = await env.DB.prepare(
+      "SELECT username FROM users WHERE tenant_id = ? AND role = 'admin' AND is_active = 1"
+    )
+      .bind(tenantA.tenant.id)
+      .first();
+    const activeCookie = activeAdmin.username === "admin" ? cookieA : cookieB;
+
+    // 3. PATCH /periods/:id with unknown, foreign, or mismatched-key logo UUID returns 400 INVALID_ASSET_ID (never 500)
+    const loginBeta = await req("/api/m/beta-ma/login", {
+      method: "POST",
+      json: { username: "admin", password: "AdminBeta!1" },
+    });
+    const cookieBeta = cookieHeader(makeCookieJar(loginBeta).pairs);
+
+    const betaLogoUp = await req("/api/m/beta-ma/assets/school_logo", {
+      method: "POST",
+      cookie: cookieBeta,
+      body: makePng(0x44),
+      headers: { "Content-Type": "image/png" },
+    });
+    expect(betaLogoUp.status).toBe(201);
+    const betaLogoId = (await betaLogoUp.json()).asset.id;
+
+    const alphaPkkmUp = await req("/api/m/alpha-mts/assets/pkkm_logo", {
+      method: "POST",
+      cookie: activeCookie,
+      body: makePng(0x55),
+      headers: { "Content-Type": "image/png" },
+    });
+    expect(alphaPkkmUp.status).toBe(201);
+    const alphaPkkmLogoId = (await alphaPkkmUp.json()).asset.id;
+
+    for (const badPatch of [
+      { school_logo_asset_id: "00000000-0000-4000-8000-000000000099" },
+      { school_logo_asset_id: betaLogoId },
+      { school_logo_asset_id: alphaPkkmLogoId },
+      { pkkm_logo_asset_id: "00000000-0000-4000-8000-000000000098" },
+    ]) {
+      const res = await req(`/api/m/alpha-mts/periods/${tenantA.period.id}`, {
+        method: "PATCH",
+        cookie: activeCookie,
+        json: badPatch,
+      });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("INVALID_ASSET_ID");
+    }
+
+    // Valid same-tenant matching-key logo UUID succeeds
+    const okPatch = await req(`/api/m/alpha-mts/periods/${tenantA.period.id}`, {
+      method: "PATCH",
+      cookie: activeCookie,
+      json: { pkkm_logo_asset_id: alphaPkkmLogoId },
+    });
+    expect(okPatch.status).toBe(200);
+    expect((await okPatch.json()).period.pkkm_logo_asset_id).toBe(alphaPkkmLogoId);
+  });
 });

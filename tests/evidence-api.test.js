@@ -1679,5 +1679,56 @@ describe("Evidence API & scheduled cleanup", () => {
         .first();
       expect(Number(audits.cnt)).toBe(2);
     });
+
+    it("deduplicates concurrent copy-evidence requests without creating duplicate rows", async () => {
+      const a = await seedTenant();
+      const period2Id = await seedExtraPeriod(a.tenantId, {
+        label: "PKKM 2027 Concurrent",
+        yearLabel: "2027",
+      });
+
+      await seedEvidenceRow({
+        tenantId: a.tenantId,
+        periodId: a.periodId,
+        indicatorCode: "1.1.1",
+        slotKey: "s1",
+        driveFileId: "concurrent-copy-drive-1",
+      });
+      await seedEvidenceRow({
+        tenantId: a.tenantId,
+        periodId: a.periodId,
+        indicatorCode: "1.1.2",
+        slotKey: "s1",
+        driveFileId: "concurrent-copy-drive-2",
+      });
+
+      const adminCookie = await loginTenant(a.slug, "admin", "AdminPass!1");
+
+      const [r1, r2] = await Promise.all([
+        req(`/api/m/${a.slug}/periods/${period2Id}/copy-evidence`, {
+          method: "POST",
+          cookie: adminCookie,
+          json: { sourcePeriodId: a.periodId },
+        }),
+        req(`/api/m/${a.slug}/periods/${period2Id}/copy-evidence`, {
+          method: "POST",
+          cookie: adminCookie,
+          json: { sourcePeriodId: a.periodId },
+        }),
+      ]);
+
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      const b1 = await r1.json();
+      const b2 = await r2.json();
+      expect(b1.copiedCount + b2.copiedCount).toBe(2);
+
+      const copiedRows = await env.DB.prepare(
+        "SELECT indicator_code, slot_key, drive_file_id FROM evidence_files WHERE tenant_id = ? AND period_id = ?"
+      )
+        .bind(a.tenantId, period2Id)
+        .all();
+      expect(copiedRows.results).toHaveLength(2);
+    });
   });
 });

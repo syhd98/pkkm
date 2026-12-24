@@ -1,5 +1,4 @@
 import {
-  computeCombinedSummary,
   computeSummary,
   predikat as predikatFromNilai,
 } from "./shared/scoring.js";
@@ -2021,7 +2020,7 @@ export async function generateHasilPkkmPdf(
           height: 14,
           color: white,
         });
-        drawMixedText(pageOrFallback(p15), assessor.tempatTanggal, {
+        drawMixedText(p15, assessor.tempatTanggal, {
           x: sig.x,
           y: H - sig.dateYTop,
           size: 9.2,
@@ -2112,10 +2111,6 @@ export async function generateHasilPkkmPdf(
   outDoc.setProducer("PKKM SaaS PDF Generator");
 
   return await outDoc.save();
-}
-
-function pageOrFallback(p) {
-  return p;
 }
 
 /**
@@ -2217,6 +2212,7 @@ function normalizeCombinedCompleteAssessors(combinedSummary, pkkmMode) {
       continue;
     }
 
+    if (Number.isInteger(item.totalScored) && item.totalScored !== expectedTotal) continue;
     const isComplete =
       item.isComplete === true ||
       (Number.isInteger(item.totalScored) && item.totalScored === expectedTotal);
@@ -2706,13 +2702,18 @@ function initBrowserPdfModule() {
     }
   }
 
+  function isCacheableLogoUrl(url) {
+    if (typeof url !== "string" || !url) return false;
+    return !url.endsWith("/school-logo") && !url.endsWith("/pkkm-logo");
+  }
+
   async function fetchLogoForPdf(url) {
     if (!url) return null;
-    if (cachedLogos.has(url)) return cachedLogos.get(url);
+    const cacheable = isCacheableLogoUrl(url);
+    if (cacheable && cachedLogos.has(url)) return cachedLogos.get(url);
     try {
       const res = await fetch(url, { credentials: "same-origin" });
       if (!res.ok) {
-        cachedLogos.set(url, null);
         return null;
       }
       const mimeType = (res.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
@@ -2723,7 +2724,9 @@ function initBrowserPdfModule() {
       } else if (mimeType.startsWith("image/")) {
         result = await convertImageBytesToPng(rawBytes, mimeType);
       }
-      cachedLogos.set(url, result);
+      if (cacheable && result) {
+        cachedLogos.set(url, result);
+      }
       return result;
     } catch {
       return null;
@@ -2732,16 +2735,15 @@ function initBrowserPdfModule() {
 
   async function resolvePeriodLogos(slug, period, tenant) {
     if (!slug) return { school: null, pkkm: null };
-    const schoolUrl = period?.school_logo_asset_id
-      ? `/api/m/${encodeURIComponent(slug)}/assets/${encodeURIComponent(period.school_logo_asset_id)}`
-      : tenant?.current_school_logo_asset_id
-        ? `/api/m/${encodeURIComponent(slug)}/assets/school-logo`
-        : null;
-    const pkkmUrl = period?.pkkm_logo_asset_id
-      ? `/api/m/${encodeURIComponent(slug)}/assets/${encodeURIComponent(period.pkkm_logo_asset_id)}`
-      : tenant?.current_pkkm_logo_asset_id
-        ? `/api/m/${encodeURIComponent(slug)}/assets/pkkm-logo`
-        : null;
+    const encodedSlug = encodeURIComponent(slug);
+    const schoolAssetId = period?.school_logo_asset_id || tenant?.current_school_logo_asset_id;
+    const pkkmAssetId = period?.pkkm_logo_asset_id || tenant?.current_pkkm_logo_asset_id;
+    const schoolUrl = schoolAssetId
+      ? `/api/m/${encodedSlug}/assets/${encodeURIComponent(schoolAssetId)}`
+      : null;
+    const pkkmUrl = pkkmAssetId
+      ? `/api/m/${encodedSlug}/assets/${encodeURIComponent(pkkmAssetId)}`
+      : null;
     const [school, pkkm] = await Promise.all([
       fetchLogoForPdf(schoolUrl),
       fetchLogoForPdf(pkkmUrl),

@@ -19,8 +19,11 @@
       "/api/*",
       "/m/*",
       "/superadmin",
+      "/superadmin/",
       "/privacy",
-      "/terms"
+      "/privacy/",
+      "/terms",
+      "/terms/"
     ]
   },
   "triggers": {

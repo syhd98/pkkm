@@ -290,6 +290,49 @@ describe("Google Drive service", () => {
       expect(queries.some((q) => q.includes("key='indicatorCode' and value='1.1.1'"))).toBe(true);
     });
 
+    it("strips duplicated indicator code prefix from indicatorTag when creating indicator folder", async () => {
+      const createdNames = [];
+      let nextId = 1;
+
+      globalThis.fetch = vi.fn(async (url, init = {}) => {
+        const parsed = new URL(String(url));
+        const method = init.method ?? "GET";
+        if (method === "GET" && parsed.pathname === "/drive/v3/files") {
+          return jsonRes({ files: [] });
+        }
+        if (method === "POST" && parsed.pathname === "/drive/v3/files") {
+          const body = JSON.parse(String(init.body));
+          createdNames.push(body.name);
+          return jsonRes({ id: `ind-folder-${nextId++}`, name: body.name }, 200);
+        }
+        throw new Error(`Unexpected call: ${method} ${url}`);
+      });
+
+      await ensureIndicatorFolder(
+        "tok",
+        { id: "t1" },
+        { id: "p1" },
+        "1.1.1",
+        "1.1.1 Struktur Organisasi",
+        "per1"
+      );
+      await ensureIndicatorFolder(
+        "tok",
+        { id: "t1" },
+        { id: "p1" },
+        "1.1.2",
+        "1.1.2 \u2013 Dokumen RKJM",
+        "per1"
+      );
+      await ensureIndicatorFolder("tok", { id: "t1" }, { id: "p1" }, "1.1.3", "1.1.3", "per1");
+
+      expect(createdNames).toEqual([
+        "1.1.1 - Struktur Organisasi",
+        "1.1.2 - Dokumen RKJM",
+        "1.1.3",
+      ]);
+    });
+
     it("rejects unsafe appProperties values before calling fetch", async () => {
       const fetchSpy = vi.fn();
       globalThis.fetch = fetchSpy;
@@ -353,37 +396,48 @@ describe("Google Drive service", () => {
       });
     });
 
-    it("initResumableUpload rejects non-Google Location headers", async () => {
-      globalThis.fetch = vi.fn(
-        async () =>
-          new Response(null, {
-            status: 200,
-            headers: { Location: "https://www.googleapis.com.evil.example/upload" },
-          })
-      );
+    it("initResumableUpload rejects non-Google or non-/upload/ Location headers with status 502", async () => {
+      for (const badLocation of [
+        "https://www.googleapis.com.evil.example/upload",
+        "https://www.googleapis.com/drive/v3/files",
+      ]) {
+        globalThis.fetch = vi.fn(
+          async () =>
+            new Response(null, {
+              status: 200,
+              headers: { Location: badLocation },
+            })
+        );
 
-      await expect(
-        initResumableUpload({
-          accessToken: "tok-1",
-          folderId: "folder-1",
-          filename: "test.pdf",
-          mimeType: "application/pdf",
-          fileSize: 100,
-          appProperties: { uploadSessionId: "s1", tenantId: "t1", periodId: "p1" },
-        })
-      ).rejects.toMatchObject({ code: "GDRIVE_INVALID_UPLOAD_URL" });
+        await expect(
+          initResumableUpload({
+            accessToken: "tok-1",
+            folderId: "folder-1",
+            filename: "test.pdf",
+            mimeType: "application/pdf",
+            fileSize: 100,
+            appProperties: { uploadSessionId: "s1", tenantId: "t1", periodId: "p1" },
+          })
+        ).rejects.toMatchObject({ code: "GDRIVE_INVALID_UPLOAD_URL", status: 502 });
+      }
     });
 
-    it("proxyUploadChunk handles 308 incomplete and 200 complete responses", async () => {
+    it("proxyUploadChunk handles 308 (with redirect: 'manual' and body cancel) and 200 complete responses", async () => {
       const uploadUrl = "https://www.googleapis.com/upload/drive/v3/files?upload_id=u1";
       const chunk = new Uint8Array([1, 2, 3, 4]);
+      const cancel308 = vi.fn(async () => {});
 
       globalThis.fetch = vi.fn(async (url, init) => {
         expect(String(url)).toBe(uploadUrl);
         expect(init.method).toBe("PUT");
+        expect(init.redirect).toBe("manual");
         expect(getHeader(init.headers, "Content-Range")).toBe("bytes 0-3/8");
         expect(getHeader(init.headers, "Content-Type")).toBe("application/pdf");
-        return new Response(null, { status: 308 });
+        return {
+          status: 308,
+          ok: false,
+          body: { cancel: cancel308 },
+        };
       });
 
       const res308 = await proxyUploadChunk({
@@ -393,6 +447,7 @@ describe("Google Drive service", () => {
         mimeType: "application/pdf",
       });
       expect(res308).toEqual({ status: 308, done: false });
+      expect(cancel308).toHaveBeenCalledTimes(1);
 
       globalThis.fetch = vi.fn(async () => jsonRes({ id: "drive-file-99" }, 200));
 
@@ -405,18 +460,23 @@ describe("Google Drive service", () => {
       expect(res200).toEqual({ status: 200, done: true, driveFileId: "drive-file-99" });
     });
 
-    it("proxyUploadChunk rejects SSRF uploadUrl values without calling fetch", async () => {
+    it("proxyUploadChunk rejects SSRF and non-/upload/ uploadUrl values with status 400 without calling fetch", async () => {
       const fetchSpy = vi.fn();
       globalThis.fetch = fetchSpy;
 
-      await expect(
-        proxyUploadChunk({
-          uploadUrl: "https://internal.service.local/metadata",
-          contentRange: "bytes 0-3/4",
-          chunkBytes: new Uint8Array([1, 2, 3, 4]),
-          mimeType: "application/pdf",
-        })
-      ).rejects.toMatchObject({ code: "GDRIVE_INVALID_UPLOAD_URL" });
+      for (const badUrl of [
+        "https://internal.service.local/metadata",
+        "https://www.googleapis.com/drive/v3/files",
+      ]) {
+        await expect(
+          proxyUploadChunk({
+            uploadUrl: badUrl,
+            contentRange: "bytes 0-3/4",
+            chunkBytes: new Uint8Array([1, 2, 3, 4]),
+            mimeType: "application/pdf",
+          })
+        ).rejects.toMatchObject({ code: "GDRIVE_INVALID_UPLOAD_URL", status: 400 });
+      }
 
       expect(fetchSpy).not.toHaveBeenCalled();
     });
@@ -477,28 +537,34 @@ describe("Google Drive service", () => {
       expect(await findFileByUploadSessionId("tok", "sess-2", "t-1")).toBeNull();
     });
 
-    it("setAnyoneReaderPermission handles 200, 403 restricted domain, and 500", async () => {
+    it("setAnyoneReaderPermission handles 200, 403 restricted domain, and 500 and cancels unread bodies", async () => {
+      const cancel200 = vi.fn(async () => {});
       globalThis.fetch = vi.fn(async (url, init) => {
         expect(String(url)).toBe("https://www.googleapis.com/drive/v3/files/f1/permissions");
         expect(init.method).toBe("POST");
         expect(JSON.parse(String(init.body))).toEqual({ role: "reader", type: "anyone" });
-        return jsonRes({ id: "anyoneWithLink" }, 200);
+        return { ok: true, status: 200, body: { cancel: cancel200 } };
       });
       expect(await setAnyoneReaderPermission("tok", "f1")).toEqual({ ok: true });
+      expect(cancel200).toHaveBeenCalledTimes(1);
 
-      globalThis.fetch = vi.fn(async () => jsonRes({ error: { code: 403 } }, 403));
+      const cancel403 = vi.fn(async () => {});
+      globalThis.fetch = vi.fn(async () => ({ ok: false, status: 403, body: { cancel: cancel403 } }));
       expect(await setAnyoneReaderPermission("tok", "f1")).toEqual({
         ok: false,
         restrictedDomain: true,
         status: 403,
       });
+      expect(cancel403).toHaveBeenCalledTimes(1);
 
-      globalThis.fetch = vi.fn(async () => jsonRes({ error: { code: 500 } }, 500));
+      const cancel500 = vi.fn(async () => {});
+      globalThis.fetch = vi.fn(async () => ({ ok: false, status: 500, body: { cancel: cancel500 } }));
       expect(await setAnyoneReaderPermission("tok", "f1")).toEqual({
         ok: false,
         restrictedDomain: false,
         status: 500,
       });
+      expect(cancel500).toHaveBeenCalledTimes(1);
     });
 
     it("renameDriveFile patches file name", async () => {
@@ -515,20 +581,26 @@ describe("Google Drive service", () => {
       });
     });
 
-    it("trashDriveFile reports status clearly for 200, 404, and 500", async () => {
+    it("trashDriveFile reports status clearly for 200, 404, and 500 and cancels unread bodies", async () => {
+      const cancel200 = vi.fn(async () => {});
       globalThis.fetch = vi.fn(async (url, init) => {
         expect(String(url)).toBe("https://www.googleapis.com/drive/v3/files/f1?fields=id,trashed");
         expect(init.method).toBe("PATCH");
         expect(JSON.parse(String(init.body))).toEqual({ trashed: true });
-        return jsonRes({ id: "f1", trashed: true }, 200);
+        return { ok: true, status: 200, body: { cancel: cancel200 } };
       });
       expect(await trashDriveFile("tok", "f1")).toEqual({ trashed: true, status: 200 });
+      expect(cancel200).toHaveBeenCalledTimes(1);
 
-      globalThis.fetch = vi.fn(async () => jsonRes({ error: { code: 404 } }, 404));
+      const cancel404 = vi.fn(async () => {});
+      globalThis.fetch = vi.fn(async () => ({ ok: false, status: 404, body: { cancel: cancel404 } }));
       expect(await trashDriveFile("tok", "f1")).toEqual({ trashed: false, status: 404 });
+      expect(cancel404).toHaveBeenCalledTimes(1);
 
-      globalThis.fetch = vi.fn(async () => jsonRes({ error: { code: 500 } }, 500));
+      const cancel500 = vi.fn(async () => {});
+      globalThis.fetch = vi.fn(async () => ({ ok: false, status: 500, body: { cancel: cancel500 } }));
       expect(await trashDriveFile("tok", "f1")).toEqual({ trashed: false, status: 500 });
+      expect(cancel500).toHaveBeenCalledTimes(1);
     });
 
     it("uploadProbeFile uploads a tiny multipart probe into folderId", async () => {
