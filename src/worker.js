@@ -38,12 +38,22 @@ import {
 } from "./routes/tenantSettings.js";
 import {
   handleActivatePeriod,
+  handleCopyPeriodEvidence,
   handleCreatePeriod,
   handleDeletePeriod,
   handleListPeriods,
   handleLockPeriod,
   handlePatchPeriod,
 } from "./routes/periods.js";
+import {
+  handleDeleteEvidence,
+  handleFinalizeUpload,
+  handleInitUpload,
+  handleListEvidence,
+  handleRenameEvidence,
+  handleUploadChunk,
+  runScheduledCleanup,
+} from "./routes/evidence.js";
 import {
   handleGetAssessment,
   handleGetCombinedAssessment,
@@ -158,6 +168,9 @@ async function routeTenantApi(request, env, slug, segments) {
     if (head === "assessment") {
       return method === "GET" ? handleGetAssessment(request, env, slug) : methodNotAllowed();
     }
+    if (head === "evidence") {
+      return method === "GET" ? handleListEvidence(request, env, slug) : methodNotAllowed();
+    }
   }
 
   if (segments.length === 2) {
@@ -194,6 +207,20 @@ async function routeTenantApi(request, env, slug, segments) {
       if (method === "GET") return handleServeAsset(request, env, slug, id);
       return methodNotAllowed();
     }
+    if (head === "evidence") {
+      if (id === "init-upload") {
+        return method === "POST" ? handleInitUpload(request, env, slug) : methodNotAllowed();
+      }
+      if (id === "upload-chunk") {
+        return method === "POST" ? handleUploadChunk(request, env, slug) : methodNotAllowed();
+      }
+      if (id === "finalize") {
+        return method === "POST" ? handleFinalizeUpload(request, env, slug) : methodNotAllowed();
+      }
+      if (method === "PATCH") return handleRenameEvidence(request, env, slug, id);
+      if (method === "DELETE") return handleDeleteEvidence(request, env, slug, id);
+      return methodNotAllowed();
+    }
     if (head === "periods") {
       if (method === "PATCH") return handlePatchPeriod(request, env, slug, id);
       if (method === "DELETE") return handleDeletePeriod(request, env, slug, id);
@@ -226,6 +253,11 @@ async function routeTenantApi(request, env, slug, segments) {
     }
     if (head === "periods" && action === "lock") {
       return method === "POST" ? handleLockPeriod(request, env, slug, id) : methodNotAllowed();
+    }
+    if (head === "periods" && action === "copy-evidence") {
+      return method === "POST"
+        ? handleCopyPeriodEvidence(request, env, slug, id)
+        : methodNotAllowed();
     }
   }
 
@@ -341,6 +373,22 @@ export default {
         { error: "INTERNAL_ERROR", message: "Terjadi kesalahan internal server." },
         500
       );
+    }
+  },
+
+  async scheduled(_event, env, ctx) {
+    const task = runScheduledCleanup(env).catch((err) => {
+      console.error(
+        JSON.stringify({
+          event: "scheduled_cleanup_error",
+          message: String(err?.message ?? err),
+        })
+      );
+    });
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(task);
+    } else {
+      await task;
     }
   },
 };
