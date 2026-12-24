@@ -35,7 +35,7 @@
     {
       "binding": "DB",
       "database_name": "pkkm-saas-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "aebeac6f-ec66-417a-a1bf-eebe0a744dfc",
       "migrations_dir": "migrations"
     }
   ]
