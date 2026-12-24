@@ -156,8 +156,20 @@ describe("auth.js", () => {
     // Wrong secret / tampering rejection
     expect(await verifyToken(superToken, "wrong-secret", "super")).toBeNull();
     const [payload, sig] = superToken.split(".");
-    const tamperedSig = `${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`;
+    const tamperedSig = `${sig.startsWith("A") ? "B" : "A"}${sig.slice(1)}`;
     expect(await verifyToken(`${payload}.${tamperedSig}`, secret, "super")).toBeNull();
+    // Non-canonical trailing base64url bit tampering (unused padding bit set on 32-byte HMAC)
+    const sigBytes = new Uint8Array(
+      atob(sig.replace(/-/g, "+").replace(/_/g, "/") + "=")
+        .split("")
+        .map((c) => c.charCodeAt(0))
+    );
+    const canonChar = sig[sig.length - 1];
+    const b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const flippedTrailingIdx = b64Alphabet.indexOf(canonChar) ^ 1;
+    expect(sigBytes.byteLength).toBe(32);
+    const nonCanonSig = `${sig.slice(0, -1)}${b64Alphabet[flippedTrailingIdx]}`;
+    expect(await verifyToken(`${payload}.${nonCanonSig}`, secret, "super")).toBeNull();
     const tamperedPayload = btoa(JSON.stringify({ kind: "super", sub: "sa-2", sv: 2, exp: nowSec + 3600 }))
       .replace(/\+/g, "-")
       .replace(/\//g, "_")
@@ -233,10 +245,13 @@ describe("crypto.js", () => {
     const key2 = randomKeyBase64(false);
     const enc = await encryptSecret("top-secret-token", key1);
     const [ivB64, ctB64] = enc.split(":");
-    const flippedCt = `${ctB64.slice(0, -1)}${ctB64.endsWith("A") ? "B" : "A"}`;
-    const flippedIv = `${ivB64.slice(0, -1)}${ivB64.endsWith("A") ? "B" : "A"}`;
+    const flippedCt = `${ctB64.startsWith("A") ? "B" : "A"}${ctB64.slice(1)}`;
+    const flippedIv = `${ivB64.startsWith("A") ? "B" : "A"}${ivB64.slice(1)}`;
+    const b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const nonCanonCt = `${ctB64.slice(0, -1)}${b64Alphabet[b64Alphabet.indexOf(ctB64[ctB64.length - 1]) ^ 1]}`;
 
     await expect(decryptSecret(`${ivB64}:${flippedCt}`, key1)).rejects.toThrow();
+    await expect(decryptSecret(`${ivB64}:${nonCanonCt}`, key1)).rejects.toThrow();
     await expect(decryptSecret(`${flippedIv}:${ctB64}`, key1)).rejects.toThrow();
     await expect(decryptSecret(enc, key2)).rejects.toThrow();
     await expect(decryptSecret("missing-colon", key1)).rejects.toThrow();

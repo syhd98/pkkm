@@ -75,6 +75,9 @@ function decodeBase64Normalized(input, allowStandardAndPadding) {
   for (let i = 0; i < binary.length; i += 1) {
     out[i] = binary.charCodeAt(i);
   }
+  if (!allowStandardAndPadding && bytesToBase64Url(out) !== input) {
+    throw new Error("Non-canonical base64url encoding.");
+  }
   return out;
 }
 
