@@ -20,6 +20,8 @@ export default defineConfig(async () => {
                   SESSION_SECRET: "test-session-secret-0123456789abcdef0123456789abcdef",
                   TOKEN_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
                   APP_ORIGIN: "https://pkkm-test.example",
+                  GOOGLE_CLIENT_ID: "test-google-client-id.apps.googleusercontent.com",
+                  GOOGLE_CLIENT_SECRET: "test-google-client-secret",
                 },
               },
             }),

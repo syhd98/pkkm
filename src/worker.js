@@ -53,6 +53,12 @@ import {
   handlePutScore,
   handleResetAssessment,
 } from "./routes/assessment.js";
+import {
+  handleGDriveDisconnect,
+  handleGDriveOAuthStart,
+  handleGDriveTest,
+  handleGoogleOAuthCallback,
+} from "./routes/gdriveOAuth.js";
 
 function decodeSegment(raw) {
   try {
@@ -193,11 +199,23 @@ async function routeTenantApi(request, env, slug, segments) {
       if (method === "DELETE") return handleDeletePeriod(request, env, slug, id);
       return methodNotAllowed();
     }
+    if (head === "gdrive") {
+      if (id === "disconnect") {
+        return method === "POST" ? handleGDriveDisconnect(request, env, slug) : methodNotAllowed();
+      }
+      if (id === "test") {
+        return method === "POST" ? handleGDriveTest(request, env, slug) : methodNotAllowed();
+      }
+      return notFound();
+    }
   }
 
   if (segments.length === 3) {
     const [head, rawId, action] = segments;
     const id = decodeSegment(rawId);
+    if (head === "gdrive" && id === "oauth" && action === "start") {
+      return method === "GET" ? handleGDriveOAuthStart(request, env, slug) : methodNotAllowed();
+    }
     if (head === "users" && action === "reset-password") {
       return method === "POST"
         ? handleResetUserPassword(request, env, slug, id)
@@ -218,6 +236,16 @@ async function handleApiRequest(request, env, pathname) {
   const parts = pathname.split("/").filter(Boolean); // ["api", ...]
   if (parts[1] === "super") {
     return routeSuperApi(request, env, parts.slice(2));
+  }
+  if (
+    parts[1] === "oauth" &&
+    parts.length === 4 &&
+    parts[2] === "google" &&
+    parts[3] === "callback"
+  ) {
+    return request.method === "GET"
+      ? handleGoogleOAuthCallback(request, env)
+      : methodNotAllowed();
   }
   if (parts[1] === "m" && parts.length >= 4) {
     const slug = decodeSegment(parts[2]).toLowerCase();
