@@ -436,9 +436,11 @@ export function renderAdminSettings(container, ctx) {
       const targetPeriod = state.activePeriod || periods[0] || null;
       if (typeof hooks.copyEvidenceHandler === "function") {
         hooks.copyEvidenceHandler({
+          slug,
           tenant,
           targetPeriod,
           periods,
+          subscriptionExpired: state.subscriptionExpired,
           apiFetch,
           showToast,
           esc,
@@ -636,8 +638,10 @@ export function renderAdminSettings(container, ctx) {
   function renderDriveTab(target) {
     if (typeof hooks.driveSettingsTab === "function") {
       hooks.driveSettingsTab(target, {
+        slug,
         tenant,
         period: state.activePeriod,
+        subscriptionExpired: state.subscriptionExpired,
         apiFetch,
         showToast,
         esc,

@@ -6,6 +6,7 @@
   <title>Portal PKKM Madrasah</title>
   <link rel="stylesheet" href="/css/portal.css">
   <script type="module" src="/js/portal.js"></script>
+  <script type="module" src="/js/evidence-manager.js"></script>
 </head>
 <body>
   <div id="app-loading" class="fullscreen-state">
@@ -111,6 +112,11 @@
   </div>
 
   <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+  <div id="evidence-upload-modal" class="modal-root hidden" role="dialog" aria-modal="true" aria-label="Upload Bukti"></div>
+  <div id="evidence-update-modal" class="modal-root hidden" role="dialog" aria-modal="true" aria-label="Update Bukti"></div>
+  <div id="evidence-delete-modal" class="modal-root hidden" role="dialog" aria-modal="true" aria-label="Konfirmasi Hapus Bukti"></div>
+  <div id="evidence-preview-modal" class="modal-root hidden" role="dialog" aria-modal="true" aria-label="Pratinjau Bukti"></div>
+  <div id="copy-evidence-modal" class="modal-root hidden" role="dialog" aria-modal="true" aria-label="Salin Bukti dari Periode Lalu"></div>
   <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>

@@ -633,13 +633,33 @@ function navigateTo(nextView, nextPartId = null) {
 }
 
 function applyHashRoute() {
-  const h = (window.location.hash || "").toLowerCase();
-  if (h === "#settings" && state.user?.role === "admin") {
+  const rawHash = window.location.hash || "";
+  const [hashPathRaw, hashQuery = ""] = rawHash.split("?");
+  const hashPath = hashPathRaw.toLowerCase();
+  const params = new URLSearchParams(hashQuery);
+  const gdriveResult = params.get("gdrive");
+
+  if (hashPath === "#settings" && state.user?.role === "admin") {
     state.view = "settings";
-  } else if (h === "#cetak") {
+    if (gdriveResult === "connected" || gdriveResult === "denied") {
+      state.settingsTab = "drive";
+      if (gdriveResult === "connected") {
+        showToast({ message: "Google Drive berhasil terhubung.", tone: "success" });
+      } else {
+        showToast({ message: "Otorisasi Google Drive dibatalkan.", tone: "warning" });
+      }
+      if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}#settings`
+        );
+      }
+    }
+  } else if (hashPath === "#cetak") {
     state.view = "cetak";
-  } else if (h.startsWith("#bagian-")) {
-    const id = h.replace("#bagian-", "").trim();
+  } else if (hashPath.startsWith("#bagian-")) {
+    const id = hashPath.replace("#bagian-", "").trim();
     if (visibleParts().some((p) => p.id === id)) {
       state.view = "part";
       state.activePartId = id;
@@ -758,6 +778,10 @@ async function refreshData({ preserveView = false, selectPeriodId = null } = {})
   }
   if (!preserveView) {
     applyHashRoute();
+  }
+
+  if (typeof hooks.clearEvidenceCache === "function") {
+    hooks.clearEvidenceCache(SLUG);
   }
 
   showPortalShell();
@@ -1407,12 +1431,15 @@ function renderPartView() {
                                  .map(
                                    (slot) => `
                                  <div class="slot-row">
-                                   <div class="slot-label-wrap">
-                                     <span class="slot-num ${slot.isExtra ? "extra" : ""}">${esc(slot.num)}</span>
-                                     <span class="slot-label">${esc(slot.label)}</span>
+                                   <div class="slot-row-head">
+                                     <div class="slot-label-wrap">
+                                       <span class="slot-num ${slot.isExtra ? "extra" : ""}">${esc(slot.num)}</span>
+                                       <span class="slot-label">${esc(slot.label)}</span>
+                                     </div>
+                                     <div class="slot-head-actions" data-slot-actions="${esc(ind.code)}::${esc(slot.key)}"></div>
                                    </div>
                                    <div class="slot-hook-area" data-slot-hook="${esc(ind.code)}::${esc(slot.key)}">
-                                     <span class="slot-placeholder">Manajemen berkas Drive (Tahap 2)</span>
+                                     <span class="slot-placeholder">Manajemen berkas Drive</span>
                                    </div>
                                  </div>`
                                  )
@@ -1483,8 +1510,11 @@ function renderPartView() {
       const key = slotEl.getAttribute("data-slot-hook");
       const entry = indMap.get(key);
       if (entry) {
+        const actionsEl = slotEl.parentElement?.querySelector("[data-slot-actions]") || null;
         slotEl.innerHTML = "";
         hooks.evidenceRenderer(slotEl, {
+          slug: SLUG,
+          actionsEl,
           tenant: state.tenant,
           period: state.activePeriod,
           user: state.user,

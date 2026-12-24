@@ -29,7 +29,11 @@ export default defineConfig(async () => {
           test: {
             name: "workers",
             include: ["tests/**/*.test.js"],
-            exclude: ["tests/pdf-export.test.js", "tests/scoring.test.js"],
+            exclude: [
+              "tests/pdf-export.test.js",
+              "tests/scoring.test.js",
+              "tests/evidence-ui-helpers.test.js",
+            ],
             setupFiles: ["./tests/setup-d1.js"],
           },
         },
@@ -37,7 +41,11 @@ export default defineConfig(async () => {
           test: {
             name: "node",
             environment: "node",
-            include: ["tests/pdf-export.test.js", "tests/scoring.test.js"],
+            include: [
+              "tests/pdf-export.test.js",
+              "tests/scoring.test.js",
+              "tests/evidence-ui-helpers.test.js",
+            ],
           },
         },
       ],
