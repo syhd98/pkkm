@@ -31,7 +31,7 @@
   --border: #d7e4dd;
   --radius: 12px;
   --header-h: 64px;
-  --sidebar-w: 280px;
+  --sidebar-w: 304px;
   --shadow-sm: 0 2px 10px rgba(15, 61, 33, 0.05);
   --shadow-md: 0 10px 28px rgba(15, 61, 33, 0.12);
 }
@@ -49,8 +49,8 @@ body {
   font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
   background: var(--bg);
   color: var(--text-main);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 16px;
+  line-height: 1.55;
 }
 
 .hidden {
@@ -230,7 +230,7 @@ body {
 }
 
 .brand-name {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 800;
   color: var(--emerald-900);
   white-space: nowrap;
@@ -239,18 +239,18 @@ body {
 }
 
 .period-select {
-  max-width: 210px;
-  padding: 2px 6px;
+  max-width: 220px;
+  padding: 3px 8px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--surface-soft);
   color: var(--text-body);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
 .period-static {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-muted);
   white-space: nowrap;
@@ -273,7 +273,7 @@ body {
   border: 1.5px solid var(--slate-300);
   background: var(--surface-soft);
   color: var(--text-main);
-  font-size: 13px;
+  font-size: 14.5px;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
@@ -322,17 +322,17 @@ body {
 }
 
 .account-name {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text-main);
-  max-width: 140px;
+  max-width: 160px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .account-role {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--emerald-700);
   font-weight: 600;
 }
@@ -365,7 +365,7 @@ body {
 }
 
 .sidebar-heading {
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -470,9 +470,9 @@ body {
 
 .pt-code {
   display: inline-block;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.35px;
@@ -482,9 +482,9 @@ body {
 
 .pt-score {
   display: inline-block;
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10.2px;
+  font-size: 12px;
   font-weight: 800;
   background: var(--slate-100);
   color: var(--text-muted);
@@ -507,9 +507,9 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  font-size: 11px;
+  width: 18px;
+  height: 18px;
+  font-size: 13px;
   font-weight: 800;
   color: var(--slate-500);
   transition: transform 0.14s ease, color 0.14s ease;
@@ -520,9 +520,9 @@ body {
 }
 
 .pt-title {
-  font-size: 12.6px;
+  font-size: 14px;
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -533,22 +533,22 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--text-muted);
   font-weight: 600;
 }
 
 .part-tab.active .pt-meta {
   color: var(--part-text);
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .pt-match {
   background: #fde047;
   color: #0f172a;
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 800;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
 }
 
@@ -568,13 +568,13 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 5px 7px;
+  padding: 6px 8px;
   border-radius: 6px;
   border: none;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11.7px;
+  font-size: 13.2px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -606,9 +606,9 @@ body {
 
 .sb-unsur-cnt {
   flex-shrink: 0;
-  font-size: 10.2px;
+  font-size: 11.5px;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 999px;
   background: var(--slate-100);
   color: var(--slate-600);
@@ -633,13 +633,13 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 6px 12px;
   border-radius: 999px;
   background: var(--emerald-50);
   border: 1.5px solid #86efac;
   color: var(--emerald-900);
   font: inherit;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -661,7 +661,7 @@ body {
   cursor: pointer;
   color: var(--text-body);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
@@ -763,7 +763,7 @@ body {
 }
 
 .score-card-label {
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -771,14 +771,14 @@ body {
 }
 
 .score-card-value {
-  font-size: 28px;
+  font-size: 30px;
   font-weight: 800;
   line-height: 1.1;
   margin-top: 2px;
 }
 
 .score-card-raw {
-  font-size: 12px;
+  font-size: 12.5px;
   color: #dcfce7;
   font-weight: 600;
 }
@@ -800,9 +800,9 @@ body {
 
 .score-predicate {
   display: inline-block;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 800;
   background: rgba(255, 255, 255, 0.16);
   color: #fff;
@@ -820,12 +820,12 @@ body {
 
 .monitor-select {
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface-soft);
   color: var(--text-main);
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -837,7 +837,7 @@ body {
 }
 
 .ref-link {
-  font-size: 12px;
+  font-size: 13.5px;
   color: var(--emerald-800);
   text-decoration: none;
   padding: 4px 6px;
@@ -876,7 +876,7 @@ body {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: 14.5px;
 }
 
 .banner-amber {
@@ -940,14 +940,14 @@ body {
 
 .part-title {
   margin: 2px 0 4px;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 800;
   color: var(--emerald-900);
 }
 
 .part-subtitle {
   margin: 0;
-  font-size: 13px;
+  font-size: 14.5px;
   color: var(--text-muted);
 }
 
@@ -975,10 +975,10 @@ body {
   border: 1.5px solid var(--border);
   background: var(--surface-soft);
   color: var(--text-body);
-  padding: 6px 12px;
+  padding: 7px 13px;
   border-radius: 999px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -999,10 +999,10 @@ body {
 }
 
 .pill-count {
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.08);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Group & Indicator Cards */
@@ -1014,14 +1014,14 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 10px 14px;
   background: var(--emerald-50);
   border: 1px solid #bbf7d0;
   border-radius: 10px;
   margin-bottom: 10px;
   color: var(--emerald-900);
   font-weight: 800;
-  font-size: 13.5px;
+  font-size: 15px;
 }
 
 .indicator-card {
@@ -1063,31 +1063,33 @@ body {
 }
 
 .code-badge {
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 800;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 6px;
   background: var(--emerald-100);
   color: var(--emerald-900);
 }
 
 .indicator-tag {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--emerald-800);
 }
 
 .indicator-text {
-  margin: 0 0 4px;
-  font-size: 14px;
+  margin: 2px 0 6px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.55;
   color: var(--text-main);
 }
 
 .indicator-expected {
   margin: 0;
-  font-size: 12px;
-  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-body);
 }
 
 .indicator-controls {
@@ -1104,7 +1106,7 @@ body {
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  min-width: 108px;
+  min-width: 122px;
 }
 
 .rev-btn {
@@ -1112,15 +1114,15 @@ body {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 6px 10px;
+  padding: 7px 11px;
   border-radius: 7px;
   border: 1px solid #b91c1c;
   background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
   color: #ffffff;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
   box-shadow: 0 2px 8px rgba(220, 38, 38, 0.3);
@@ -1150,9 +1152,9 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 5px 10px;
-  min-width: 66px;
-  min-height: 54px;
+  padding: 6px 12px;
+  min-width: 72px;
+  min-height: 60px;
   border-radius: 9px;
   cursor: pointer;
   border: 1.5px solid var(--border);
@@ -1173,7 +1175,7 @@ button.score-chip:hover {
 }
 
 .score-chip .sc-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.4px;
@@ -1181,7 +1183,7 @@ button.score-chip:hover {
 }
 
 .score-chip .sc-val {
-  font-size: 21px;
+  font-size: 24px;
   font-weight: 900;
   line-height: 1.15;
   margin-top: 1px;
@@ -1227,15 +1229,15 @@ button.score-chip:hover {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 5px 10px;
+  padding: 7px 11px;
   border-radius: 7px;
   border: 1px solid #f59e0b;
   background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
   color: #92400e;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(245, 158, 11, 0.22);
@@ -1296,26 +1298,26 @@ button.score-chip:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.4px;
+  font-size: 13px;
   font-weight: 800;
   color: #92400e;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
 }
 
 .ind-note-edit {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   color: #b45309;
   background: #fef3c7;
   border: 1px solid #fcd34d;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
 }
 
 .ind-note-body {
-  font-size: 12.8px;
+  font-size: 15px;
   color: #78350f;
-  line-height: 1.48;
+  line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -1324,13 +1326,13 @@ button.score-chip:hover {
 .score-popover {
   position: fixed;
   z-index: 120;
-  width: 284px;
+  width: 332px;
   max-width: calc(100vw - 20px);
   background: #ffffff;
   border: 1.5px solid #86efac;
   border-radius: 12px;
   box-shadow: 0 16px 38px rgba(15, 61, 33, 0.24);
-  padding: 11px 12px;
+  padding: 13px 14px;
 }
 
 .score-popover-head {
@@ -1338,8 +1340,8 @@ button.score-chip:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
-  font-size: 12.4px;
+  margin-bottom: 10px;
+  font-size: 14.5px;
   font-weight: 800;
   color: var(--emerald-800);
 }
@@ -1371,8 +1373,8 @@ button.score-chip:hover {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 58px;
-  padding: 6px 4px;
+  min-height: 68px;
+  padding: 8px 4px;
   border-radius: 9px;
   border: 1.5px solid var(--border);
   background: var(--surface-soft);
@@ -1383,16 +1385,16 @@ button.score-chip:hover {
 }
 
 .score-card-btn strong {
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 900;
   line-height: 1.1;
 }
 
 .score-card-btn span {
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text-muted);
-  margin-top: 2px;
+  margin-top: 3px;
   text-align: center;
   line-height: 1.15;
 }
@@ -1442,7 +1444,7 @@ button.score-chip:hover {
 }
 
 .score-popover-mode {
-  font-size: 10.8px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1451,9 +1453,9 @@ button.score-chip:hover {
   background: #fef2f2;
   color: #b91c1c;
   font: inherit;
-  font-size: 11.2px;
+  font-size: 13px;
   font-weight: 700;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 6px;
   cursor: pointer;
 }
@@ -1484,7 +1486,7 @@ button.score-chip:hover {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 800;
   color: #92400e;
   flex-shrink: 0;
@@ -1496,14 +1498,14 @@ button.score-chip:hover {
   min-height: clamp(200px, 34vh, 420px);
   max-height: 62vh;
   resize: vertical;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid #fcd34d;
   border-radius: 8px;
   background: var(--amber-50);
   color: var(--text-main);
   font-family: inherit;
-  font-size: 13.5px;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.6;
   outline: none;
 }
 
@@ -1515,8 +1517,8 @@ button.score-chip:hover {
 .note-popover-meta {
   display: flex;
   justify-content: flex-end;
-  margin-top: 4px;
-  font-size: 11px;
+  margin-top: 5px;
+  font-size: 12.5px;
   color: var(--text-muted);
 }
 
@@ -1542,9 +1544,9 @@ button.score-chip:hover {
   background: #fef3c7;
   color: #92400e;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 800;
-  padding: 5px 11px;
+  padding: 7px 14px;
   border-radius: 7px;
   cursor: pointer;
 }
@@ -1559,9 +1561,9 @@ button.score-chip:hover {
   background: var(--emerald-700);
   color: #ffffff;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 800;
-  padding: 5px 13px;
+  padding: 7px 14px;
   border-radius: 7px;
   cursor: pointer;
 }
@@ -1622,12 +1624,12 @@ button.score-chip:hover {
 }
 
 .slot-num {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   background: var(--emerald-100);
   color: var(--emerald-900);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -1641,7 +1643,7 @@ button.score-chip:hover {
 }
 
 .slot-label {
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--text-body);
 }
@@ -1655,25 +1657,25 @@ button.score-chip:hover {
 
 .slot-placeholder,
 .slot-empty-inline {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--slate-500);
-  padding-left: 30px;
+  padding-left: 32px;
 }
 
 .slot-error-inline {
-  font-size: 12px;
+  font-size: 13.5px;
   color: var(--red-700);
-  padding-left: 30px;
+  padding-left: 32px;
 }
 
 .slot-toggle-btn {
   align-self: flex-start;
-  margin-left: 30px;
+  margin-left: 32px;
   border: none;
   background: transparent;
   padding: 2px 4px;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--emerald-800);
   cursor: pointer;
@@ -1689,7 +1691,7 @@ button.score-chip:hover {
 .slot-files-list {
   list-style: none;
   margin: 0;
-  padding: 0 0 0 30px;
+  padding: 0 0 0 32px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1699,7 +1701,7 @@ button.score-chip:hover {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 7px 10px;
+  padding: 8px 11px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1716,12 +1718,12 @@ button.score-chip:hover {
 }
 
 .slot-file-idx {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
   background: var(--slate-100);
   color: var(--slate-600);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -1730,7 +1732,7 @@ button.score-chip:hover {
 }
 
 .slot-file-name {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-main);
   overflow: hidden;
@@ -1739,7 +1741,7 @@ button.score-chip:hover {
 }
 
 .ext-badge {
-  font-size: 10px;
+  font-size: 11.5px;
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
@@ -1927,11 +1929,11 @@ button.score-chip:hover {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 13px;
+  padding: 9px 14px;
   border-radius: 9px;
   border: 1px solid transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   text-decoration: none;
@@ -1945,8 +1947,8 @@ button.score-chip:hover {
 }
 
 .btn-sm {
-  padding: 5px 10px;
-  font-size: 12px;
+  padding: 6px 11px;
+  font-size: 13px;
   border-radius: 8px;
 }
 
@@ -2030,7 +2032,7 @@ button.score-chip:hover {
 }
 
 .field label {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text-body);
 }
@@ -2039,13 +2041,13 @@ button.score-chip:hover {
 .select,
 .textarea {
   width: 100%;
-  padding: 9px 11px;
+  padding: 10px 12px;
   border-radius: 9px;
   border: 1.5px solid var(--slate-300);
   background: #fff;
   color: var(--text-main);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 15px;
   outline: none;
 }
 
@@ -2062,7 +2064,7 @@ button.score-chip:hover {
 }
 
 .field-hint {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-muted);
 }
 
@@ -2315,7 +2317,7 @@ button.score-chip:hover {
 
 .preview-modal-header .modal-title {
   color: #ffffff;
-  font-size: 15px;
+  font-size: 16px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2333,10 +2335,10 @@ button.score-chip:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 11px;
+  padding: 7px 12px;
   border-radius: 7px;
   font: inherit;
-  font-size: 12.2px;
+  font-size: 13.5px;
   font-weight: 700;
   text-decoration: none;
   border: 1px solid rgba(255, 255, 255, 0.34);
@@ -2388,7 +2390,7 @@ button.score-chip:hover {
 
 .modal-title {
   margin: 0;
-  font-size: 16.5px;
+  font-size: 18px;
   font-weight: 800;
   color: var(--emerald-900);
 }
@@ -2421,7 +2423,7 @@ button.score-chip:hover {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14.5px;
   border-left: 4px solid var(--emerald-600);
 }
 
@@ -2459,7 +2461,7 @@ button.score-chip:hover {
   margin-top: 28px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--slate-500);
   display: flex;
   justify-content: space-between;
@@ -2482,7 +2484,7 @@ button.score-chip:hover {
     top: var(--header-h);
     left: 0;
     z-index: 50;
-    width: min(300px, 86vw);
+    width: min(320px, 88vw);
     transform: translateX(-100%);
     transition: transform 0.2s ease;
     box-shadow: var(--shadow-md);
@@ -2527,7 +2529,7 @@ button.score-chip:hover {
   }
 
   .preview-modal-header .modal-title {
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
 
   .preview-header-actions {
@@ -2536,8 +2538,8 @@ button.score-chip:hover {
   }
 
   .preview-header-btn {
-    padding: 5px 9px;
-    font-size: 11.5px;
+    padding: 6px 10px;
+    font-size: 12.5px;
   }
 
   .note-popover {
