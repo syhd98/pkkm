@@ -398,6 +398,40 @@ export async function handleResetUserPassword(request, env, slug, userId) {
   return jsonResponse({ ok: true, user: sanitizeUser(updated) });
 }
 
+function hasValidImageSignature(bytes, mimeType) {
+  if (!(bytes instanceof Uint8Array)) return false;
+  if (mimeType === "image/png") {
+    return (
+      bytes.byteLength >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (mimeType === "image/jpeg") {
+    return bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (mimeType === "image/webp") {
+    return (
+      bytes.byteLength >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+}
+
 export async function handleUploadAsset(request, env, slug, assetKey) {
   const tenant = await resolveTenant(request, env, slug);
   const admin = await requireTenantAdmin(request, env, tenant);
@@ -408,19 +442,19 @@ export async function handleUploadAsset(request, env, slug, assetKey) {
   }
 
   const url = new URL(request.url);
-  const contentType = baseMimeType(request.headers.get("Content-Type"));
+  const rawContentType = request.headers.get("Content-Type") ?? "";
+  const contentType = baseMimeType(rawContentType);
   let mimeType = "";
   let bytes;
   let applyToActivePeriod = parseBoolDefaultTrue(url.searchParams.get("applyToActivePeriod"));
 
   if (contentType === "multipart/form-data") {
-    const declared = Number(request.headers.get("Content-Length") ?? "0");
-    if (Number.isFinite(declared) && declared > MAX_MULTIPART_BYTES) {
-      throw new RepoError("ASSET_TOO_LARGE", "Ukuran logo maksimal 512 KB.", 413);
-    }
+    const boundedBytes = await readBinaryWithLimit(request, MAX_MULTIPART_BYTES);
     let form;
     try {
-      form = await request.formData();
+      form = await new Response(boundedBytes, {
+        headers: { "Content-Type": rawContentType },
+      }).formData();
     } catch {
       throw new RepoError("INVALID_INPUT", "Format multipart tidak valid.", 400);
     }
@@ -452,6 +486,14 @@ export async function handleUploadAsset(request, env, slug, assetKey) {
       throw new RepoError("INVALID_MIME_TYPE", "Format logo harus PNG, JPEG, atau WEBP.", 400);
     }
     bytes = await readBinaryWithLimit(request, MAX_LOGO_BYTES);
+  }
+
+  if (!hasValidImageSignature(bytes, mimeType)) {
+    throw new RepoError(
+      "INVALID_IMAGE",
+      "Isi berkas tidak sesuai dengan format gambar yang dinyatakan.",
+      400
+    );
   }
 
   const saved = await saveTenantLogo(

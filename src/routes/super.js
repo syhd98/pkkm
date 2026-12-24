@@ -113,6 +113,9 @@ export async function handleSuperLogin(request, env) {
   if (!username || !password) {
     throw new RepoError("INVALID_INPUT", "Username dan password wajib diisi.", 400);
   }
+  if (password.length > 1024) {
+    throw new RepoError("INVALID_INPUT", "Password maksimal 1024 karakter.", 400);
+  }
 
   const ipHash = await getClientIpHash(request);
   const rate = await checkLoginAllowed(env.DB, ipHash, "super", username);

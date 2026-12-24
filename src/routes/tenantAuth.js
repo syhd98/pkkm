@@ -171,24 +171,23 @@ export function sanitizeTenant(tenant, options = {}) {
 }
 
 function publicTenantBrand(tenant) {
-  return {
-    id: tenant.id,
+  const brand = {
     slug: tenant.slug,
     name: tenant.name,
     level: tenant.level,
-    npsn: tenant.npsn,
-    nsm: tenant.nsm,
     accreditation_badge: tenant.accreditation_badge,
     address_footer: tenant.address_footer,
     public_preview: tenant.public_preview,
     status: tenant.status,
-    subscription_until: tenant.subscription_until ?? null,
-    subscriptionExpired: isSubscriptionExpired(tenant),
     current_school_logo_asset_id: tenant.current_school_logo_asset_id ?? null,
     current_pkkm_logo_asset_id: tenant.current_pkkm_logo_asset_id ?? null,
-    reference_links: parseReferenceLinks(tenant.reference_links_json),
-    gdrive_status: tenant.gdrive_status,
   };
+  if (tenant.public_preview === 1) {
+    brand.npsn = tenant.npsn;
+    brand.nsm = tenant.nsm;
+    brand.reference_links = parseReferenceLinks(tenant.reference_links_json);
+  }
+  return brand;
 }
 
 /**
@@ -359,7 +358,7 @@ export async function handleTenantBootstrap(request, env, slug) {
     user: user ? sanitizeUser(user) : null,
     requiresLogin: tenant.public_preview === 0 && user === null,
     activePeriod,
-    subscriptionExpired: isSubscriptionExpired(tenant),
+    ...(user ? { subscriptionExpired: isSubscriptionExpired(tenant) } : {}),
   });
 }
 
@@ -383,6 +382,9 @@ export async function handleTenantLogin(request, env, slug) {
   const password = typeof body.password === "string" ? body.password : "";
   if (!username || !password) {
     throw new RepoError("INVALID_INPUT", "Username dan password wajib diisi.", 400);
+  }
+  if (password.length > 1024) {
+    throw new RepoError("INVALID_INPUT", "Password maksimal 1024 karakter.", 400);
   }
 
   const ipHash = await getClientIpHash(request);

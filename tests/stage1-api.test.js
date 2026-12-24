@@ -202,7 +202,7 @@ describe("Stage 1 API: Super Admin, Tenant Auth, Settings, Dual Logos, and Perio
     // No public /accounts endpoint exists on any tenant
     expect((await req("/api/m/alpha-mts/accounts")).status).toBe(404);
 
-    // Bootstrap with public_preview=0 hides activePeriod and marks requiresLogin=true
+    // Bootstrap with public_preview=0 hides activePeriod and non-brand metadata
     const bootRes = await req("/api/m/alpha-mts/bootstrap");
     expect(bootRes.status).toBe(200);
     const boot = await bootRes.json();
@@ -210,6 +210,13 @@ describe("Stage 1 API: Super Admin, Tenant Auth, Settings, Dual Logos, and Perio
     expect(boot.tenant.name).toBe("MTs Alpha Nusantara");
     expect(boot.tenant.public_preview).toBe(0);
     expect(boot.tenant.gdrive_refresh_token_enc).toBeUndefined();
+    expect(boot.tenant.reference_links).toBeUndefined();
+    expect(boot.tenant.subscription_until).toBeUndefined();
+    expect(boot.tenant.subscriptionExpired).toBeUndefined();
+    expect(boot.tenant.gdrive_status).toBeUndefined();
+    expect(boot.tenant.npsn).toBeUndefined();
+    expect(boot.tenant.nsm).toBeUndefined();
+    expect(boot.subscriptionExpired).toBeUndefined();
     expect(boot.requiresLogin).toBe(true);
     expect(boot.activePeriod).toBeNull();
 
@@ -551,6 +558,43 @@ describe("Stage 1 API: Super Admin, Tenant Auth, Settings, Dual Logos, and Perio
     });
     expect(badMimeRes.status).toBe(400);
 
+    // Spoofed PNG MIME with non-PNG magic bytes -> 400
+    const spoofedPngRes = await req("/api/m/alpha-mts/assets/school_logo", {
+      method: "POST",
+      cookie,
+      body: new TextEncoder().encode("not-a-real-png"),
+      headers: { "Content-Type": "image/png" },
+    });
+    expect(spoofedPngRes.status).toBe(400);
+
+    // Oversized multipart upload streamed without Content-Length -> 413
+    const boundary = "----pkkm-test-boundary";
+    const mpPrefix = new TextEncoder().encode(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="big.png"\r\nContent-Type: image/png\r\n\r\n`
+    );
+    const mpSuffix = new TextEncoder().encode(`\r\n--${boundary}--\r\n`);
+    const bigPayload = new Uint8Array(1024 * 1024 + 64);
+    bigPayload.set(PNG_BYTES, 0);
+    const mpStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(mpPrefix);
+        controller.enqueue(bigPayload);
+        controller.enqueue(mpSuffix);
+        controller.close();
+      },
+    });
+    const overMpRes = await SELF.fetch(`${ORIGIN}/api/m/alpha-mts/assets/school_logo`, {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": `multipart/form-data; boundary=${boundary}`,
+        "CF-Connecting-IP": "203.0.113.10",
+      },
+      body: mpStream,
+      duplex: "half",
+    });
+    expect(overMpRes.status).toBe(413);
+
     // Upload school logo v1 via multipart/form-data
     const logoV1 = makePng(0x11);
     const fd1 = new FormData();
@@ -657,10 +701,38 @@ describe("Stage 1 API: Super Admin, Tenant Auth, Settings, Dual Logos, and Perio
     });
     expect(okSet.status).toBe(200);
 
-    // Public bootstrap now exposes activePeriod because public_preview=1
+    // Public bootstrap now exposes activePeriod, npsn, nsm, reference_links,
+    // while keeping subscription and gdrive_status strictly authenticated-only
     const pubBoot = await (await req("/api/m/alpha-mts/bootstrap")).json();
     expect(pubBoot.requiresLogin).toBe(false);
     expect(pubBoot.activePeriod?.id).toBe(tenantA.period.id);
+    expect(pubBoot.tenant.npsn).toBe("20100001");
+    expect(pubBoot.tenant.nsm).toBe("121233020001");
+    expect(pubBoot.tenant.reference_links).toEqual([
+      { label: "Rapor", url: "https://example.com/rapor" },
+    ]);
+    expect(pubBoot.tenant.subscription_until).toBeUndefined();
+    expect(pubBoot.tenant.subscriptionExpired).toBeUndefined();
+    expect(pubBoot.tenant.gdrive_status).toBeUndefined();
+    expect(pubBoot.subscriptionExpired).toBeUndefined();
+
+    // Oversized password (> 1024 chars) rejected with 400 on login
+    expect(
+      (
+        await req("/api/m/alpha-mts/login", {
+          method: "POST",
+          json: { username: "admin", password: "a".repeat(1025) },
+        })
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await req("/api/super/login", {
+          method: "POST",
+          json: { username: "rootadmin", password: "a".repeat(1025) },
+        })
+      ).status
+    ).toBe(400);
 
     // Create second period, activate it, lock & verify 423 on patch/delete, soft-delete unlocked period
     const p2Res = await req("/api/m/alpha-mts/periods", {
