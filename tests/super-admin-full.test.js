@@ -481,4 +481,108 @@ describe("Task 12: Full Super Admin API & Console Page", () => {
       )
     ).toBe(true);
   });
+
+  it("supports Super Admin password change via PUT /api/super/password with session revocation and audit logging", async () => {
+    // Unauthenticated rejected
+    const unauthRes = await req("/api/super/password", {
+      method: "PUT",
+      json: { currentPassword: "SuperAdmin#Strong2029", newPassword: "NewSuperAdmin#Password2030" },
+    });
+    expect(unauthRes.status).toBe(401);
+
+    // Wrong method rejected
+    const { id: superId, cookie: oldCookie } = await seedAndLoginSuper();
+    const methodRes = await req("/api/super/password", {
+      method: "POST",
+      cookie: oldCookie,
+      json: { currentPassword: "SuperAdmin#Strong2029", newPassword: "NewSuperAdmin#Password2030" },
+    });
+    expect(methodRes.status).toBe(405);
+
+    // Weak new password (< 12 chars) rejected
+    const weakRes = await req("/api/super/password", {
+      method: "PUT",
+      cookie: oldCookie,
+      json: { currentPassword: "SuperAdmin#Strong2029", newPassword: "short123" },
+    });
+    expect(weakRes.status).toBe(400);
+    expect((await weakRes.json()).error).toBe("WEAK_PASSWORD");
+
+    // Wrong current password rejected without revoking active session
+    const wrongRes = await req("/api/super/password", {
+      method: "PUT",
+      cookie: oldCookie,
+      json: { currentPassword: "WrongCurrentPassword123", newPassword: "NewSuperAdmin#Password2030" },
+    });
+    expect(wrongRes.status).toBe(401);
+    expect((await wrongRes.json()).error).toBe("INVALID_CREDENTIALS");
+
+    const stillActiveRes = await req("/api/super/me", { cookie: oldCookie });
+    expect(stillActiveRes.status).toBe(200);
+
+    // Valid password change rotates session cookie and increments session_version
+    const newPassword = "NewSuperAdmin#Password2030";
+    const okRes = await req("/api/super/password", {
+      method: "PUT",
+      cookie: oldCookie,
+      json: { currentPassword: "SuperAdmin#Strong2029", newPassword },
+    });
+    expect(okRes.status).toBe(200);
+    const okJson = await okRes.json();
+    expect(okJson.ok).toBe(true);
+    expect(okJson.superAdmin.session_version).toBe(2);
+    expect(okJson.superAdmin).not.toHaveProperty("password_hash");
+    expect(okJson.superAdmin).not.toHaveProperty("password_salt");
+
+    const newJar = makeCookieJar(okRes);
+    expect(newJar.pairs.pkkm_super_session).toBeTruthy();
+    const newCookie = `pkkm_super_session=${newJar.pairs.pkkm_super_session}`;
+
+    // Old cookie immediately invalidated, new cookie works
+    expect((await req("/api/super/me", { cookie: oldCookie })).status).toBe(401);
+    expect((await req("/api/super/me", { cookie: newCookie })).status).toBe(200);
+
+    // Old password rejected, new password accepted on login
+    expect(
+      (
+        await req("/api/super/login", {
+          method: "POST",
+          json: { username: "superroot", password: "SuperAdmin#Strong2029" },
+        })
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await req("/api/super/login", {
+          method: "POST",
+          json: { username: "superroot", password: newPassword },
+        })
+      ).status
+    ).toBe(200);
+
+    // Global audit log recorded without leaking secrets
+    const auditRes = await req("/api/super/audit-logs?q=super_admin.password_change", {
+      cookie: newCookie,
+    });
+    expect(auditRes.status).toBe(200);
+    const auditText = await auditRes.text();
+    expect(auditText).not.toContain(newPassword);
+    expect(auditText).not.toContain("SuperAdmin#Strong2029");
+    const auditJson = JSON.parse(auditText);
+    expect(
+      auditJson.auditLogs.some(
+        (entry) =>
+          entry.action === "super_admin.password_change" &&
+          entry.tenant_id === null &&
+          entry.actor_kind === "super_admin" &&
+          entry.target_id === superId
+      )
+    ).toBe(true);
+
+    // UI button exists in /superadmin HTML with strict CSP intact
+    const pageRes = await req("/superadmin");
+    const html = await pageRes.text();
+    expect(html).toContain('id="sa-change-pw-btn"');
+    expect(html).toContain("Ganti Password");
+  });
 });

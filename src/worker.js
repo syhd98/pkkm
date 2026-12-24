@@ -8,6 +8,7 @@ import {
 import { RepoError, getTenantBySlug } from "./db/tenantRepo.js";
 import {
   handleSuperAuditLogs,
+  handleSuperChangePassword,
   handleSuperCreateTenant,
   handleSuperDeleteTenant,
   handleSuperExportTenant,
@@ -96,6 +97,9 @@ async function routeSuperApi(request, env, segments) {
     if (head === "login") return method === "POST" ? handleSuperLogin(request, env) : methodNotAllowed();
     if (head === "logout") return method === "POST" ? handleSuperLogout(request) : methodNotAllowed();
     if (head === "me") return method === "GET" ? handleSuperMe(request, env) : methodNotAllowed();
+    if (head === "password") {
+      return method === "PUT" ? handleSuperChangePassword(request, env) : methodNotAllowed();
+    }
     if (head === "tenants") {
       if (method === "GET") return handleSuperListTenants(request, env);
       if (method === "POST") return handleSuperCreateTenant(request, env);

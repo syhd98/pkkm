@@ -197,6 +197,93 @@ export async function handleSuperMe(request, env) {
   return jsonResponse({ superAdmin: sanitizeSuperAdmin(superAdmin) });
 }
 
+export async function handleSuperChangePassword(request, env) {
+  const superAdmin = await requireSuperAdmin(request, env);
+  const secret = requireSessionSecret(env);
+
+  const body = await readJsonBody(request);
+  const currentPassword =
+    typeof body.currentPassword === "string" ? body.currentPassword : "";
+  const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+
+  if (!currentPassword) {
+    throw new RepoError("INVALID_INPUT", "Password saat ini wajib diisi.", 400);
+  }
+  if (currentPassword.length > 1024) {
+    throw new RepoError("INVALID_INPUT", "Password maksimal 1024 karakter.", 400);
+  }
+  const strength = validatePasswordStrength(newPassword, "super");
+  if (!strength.ok) {
+    throw new RepoError("WEAK_PASSWORD", strength.error, 400);
+  }
+
+  const secretRow = await env.DB.prepare(
+    "SELECT password_salt, password_hash, session_version FROM super_admins WHERE id = ?"
+  )
+    .bind(superAdmin.id)
+    .first();
+  if (!secretRow) {
+    throw new RepoError("NOT_FOUND", "Akun Super Admin tidak ditemukan.", 404);
+  }
+
+  const ok = await verifyPassword(currentPassword, secretRow.password_salt, secretRow.password_hash);
+  if (!ok) {
+    throw new RepoError("INVALID_CREDENTIALS", "Password saat ini salah.", 401);
+  }
+
+  const hashed = await hashPassword(newPassword);
+  const now = new Date().toISOString();
+  const auditId = crypto.randomUUID();
+  const actorLabel = superAdmin.display_name || superAdmin.username;
+
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE super_admins
+       SET password_salt = ?, password_hash = ?, session_version = session_version + 1, updated_at = ?
+       WHERE id = ?`
+    ).bind(hashed.salt, hashed.hash, now, superAdmin.id),
+    env.DB.prepare(
+      `INSERT INTO audit_logs
+       (id, tenant_id, period_id, actor_kind, actor_id, actor_label, action, target_type, target_id, details_json, created_at)
+       VALUES (?, NULL, NULL, 'super_admin', ?, ?, 'super_admin.password_change', 'super_admin', ?, ?, ?)`
+    ).bind(
+      auditId,
+      superAdmin.id,
+      actorLabel,
+      superAdmin.id,
+      JSON.stringify({ username: superAdmin.username }),
+      now
+    ),
+  ]);
+
+  const updated = await env.DB.prepare(
+    `SELECT id, username, display_name, session_version, created_at, updated_at
+     FROM super_admins
+     WHERE id = ?`
+  )
+    .bind(superAdmin.id)
+    .first();
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const newToken = await signToken(
+    {
+      kind: "super",
+      sub: updated.id,
+      sv: updated.session_version,
+      exp: nowSec + SESSION_TTL_SEC,
+    },
+    secret
+  );
+  const cookie = buildCookie(SUPER_COOKIE_NAME, newToken, {
+    isHttps: isHttpsRequest(request),
+    maxAge: SESSION_TTL_SEC,
+  });
+
+  return jsonResponse({ ok: true, superAdmin: sanitizeSuperAdmin(updated) }, 200, {
+    "Set-Cookie": cookie,
+  });
+}
+
 export async function handleSuperListTenants(request, env) {
   await requireSuperAdmin(request, env);
   const url = new URL(request.url);

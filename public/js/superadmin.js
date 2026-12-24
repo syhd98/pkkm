@@ -938,6 +938,95 @@ function openEditTenantModal(tenant) {
   });
 }
 
+function openChangeSuperPasswordModal() {
+  openModal({
+    title: "Ganti Password Super Admin",
+    size: "sm",
+    bodyHtml: `
+      <div class="alert alert-info" style="margin-bottom: 14px;">
+        Mengganti password akan langsung mencabut sesi Super Admin lain yang sedang aktif. Perangkat ini akan tetap masuk dengan sesi baru.
+      </div>
+      <div id="sa-chg-pw-error" class="alert alert-error hidden" role="alert" style="margin-bottom: 12px;"></div>
+      <form id="sa-chg-pw-form" class="form-stack">
+        <div class="field">
+          <label for="sa-chg-pw-current">Password Saat Ini *</label>
+          <input id="sa-chg-pw-current" name="currentPassword" type="password" class="input" autocomplete="current-password" required>
+        </div>
+        <div class="field">
+          <label for="sa-chg-pw-new">Password Baru (minimal 12 karakter) *</label>
+          <input id="sa-chg-pw-new" name="newPassword" type="password" class="input" minlength="12" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+          <label for="sa-chg-pw-confirm">Konfirmasi Password Baru *</label>
+          <input id="sa-chg-pw-confirm" name="confirmPassword" type="password" class="input" minlength="12" autocomplete="new-password" required>
+        </div>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Batal</button>
+      <button type="submit" form="sa-chg-pw-form" id="sa-chg-pw-submit" class="btn btn-primary">Simpan Password Baru</button>
+    `,
+    onBind(root) {
+      const form = root.querySelector("#sa-chg-pw-form");
+      const errBox = root.querySelector("#sa-chg-pw-error");
+      const submitBtn = root.querySelector("#sa-chg-pw-submit");
+
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        errBox.classList.add("hidden");
+        const fd = new FormData(form);
+        const currentPassword = String(fd.get("currentPassword") || "");
+        const newPassword = String(fd.get("newPassword") || "");
+        const confirmPassword = String(fd.get("confirmPassword") || "");
+
+        if (!currentPassword) {
+          errBox.textContent = "Password saat ini wajib diisi.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        if (newPassword.length < 12) {
+          errBox.textContent = "Password baru minimal 12 karakter.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        if (newPassword !== confirmPassword) {
+          errBox.textContent = "Konfirmasi password baru tidak cocok.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Menyimpan...";
+        try {
+          const res = await apiFetch("/api/super/password", {
+            method: "PUT",
+            json: { currentPassword, newPassword },
+            ignoreUnauthorized: true,
+          });
+          if (res?.superAdmin) {
+            state.superAdmin = res.superAdmin;
+          }
+          closeModal();
+          showToast("Password Super Admin berhasil diperbarui.");
+        } catch (err) {
+          if (err.code === "UNAUTHORIZED") {
+            handleSessionExpired();
+            return;
+          }
+          errBox.textContent =
+            err.code === "INVALID_CREDENTIALS"
+              ? "Password saat ini salah."
+              : err.message || "Gagal memperbarui password Super Admin.";
+          errBox.classList.remove("hidden");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Simpan Password Baru";
+        }
+      });
+    },
+  });
+}
+
 function openResetPasswordModal(tenant) {
   openModal({
     title: `Reset Password Admin — ${tenant.name}`,
@@ -1312,6 +1401,8 @@ function bindEvents() {
     }
   });
 
+  dom.changePwBtn.addEventListener("click", openChangeSuperPasswordModal);
+
   dom.logoutBtn.addEventListener("click", async () => {
     try {
       await apiFetch("/api/super/logout", { method: "POST", ignoreUnauthorized: true });
@@ -1440,6 +1531,7 @@ async function bootstrap() {
   dom.loginSubmit = document.getElementById("sa-login-submit");
   dom.adminName = document.getElementById("sa-admin-name");
   dom.adminUsername = document.getElementById("sa-admin-username");
+  dom.changePwBtn = document.getElementById("sa-change-pw-btn");
   dom.logoutBtn = document.getElementById("sa-logout-btn");
   dom.kpiGrid = document.getElementById("sa-kpi-grid");
   dom.viewTenants = document.getElementById("sa-view-tenants");
