@@ -1437,6 +1437,110 @@ describe("Evidence API & scheduled cleanup", () => {
       expect(afterOk.status).toBe("expired");
       expect(driveOk.trashedIds).toEqual(["orphan-file-1"]);
     });
+
+    it("returns 410 SESSION_EXPIRED without writing evidence or trashing when session expires mid-finalize during Drive calls", async () => {
+      const a = await seedTenant();
+      const adminCookie = await loginTenant(a.slug, "admin", "AdminPass!1");
+
+      let fakeNow = Date.now();
+      const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => fakeNow);
+      try {
+        const drive = createDriveHarness({
+          onPermission: async () => {
+            // Advance clock past session.expires_at while external Drive call is in flight
+            fakeNow += 10_000;
+            return jsonRes({ id: "anyoneWithLink" }, 200);
+          },
+        });
+        globalThis.fetch = drive.mock;
+
+        const { data } = await initUploadAndRegister(a.slug, adminCookie, drive, {
+          periodId: a.periodId,
+          purpose: "create",
+          driveFileId: "mid-expire-file-1",
+        });
+
+        await env.DB.prepare("UPDATE upload_sessions SET expires_at = ? WHERE id = ?")
+          .bind(new Date(fakeNow + 5_000).toISOString(), data.uploadSessionId)
+          .run();
+
+        const res = await req(`/api/m/${a.slug}/evidence/finalize`, {
+          method: "POST",
+          cookie: adminCookie,
+          json: { uploadSessionId: data.uploadSessionId, driveFileId: "mid-expire-file-1" },
+        });
+        expect(res.status).toBe(410);
+        expect((await res.json()).error).toBe("SESSION_EXPIRED");
+
+        const evCount = await env.DB.prepare(
+          "SELECT COUNT(*) AS cnt FROM evidence_files WHERE tenant_id = ?"
+        )
+          .bind(a.tenantId)
+          .first();
+        expect(Number(evCount.cnt)).toBe(0);
+
+        const auditCount = await env.DB.prepare(
+          "SELECT COUNT(*) AS cnt FROM audit_logs WHERE tenant_id = ? AND action = 'evidence.create'"
+        )
+          .bind(a.tenantId)
+          .first();
+        expect(Number(auditCount.cnt)).toBe(0);
+        expect(drive.trashedIds).toHaveLength(0);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it("marks expired session as 'expired' on permanent Drive 403 while still retrying on 500", async () => {
+      const a = await seedTenant();
+      const adminCookie = await loginTenant(a.slug, "admin", "AdminPass!1");
+      const driveInit = createDriveHarness();
+      globalThis.fetch = driveInit.mock;
+
+      const s403 = await initUploadAndRegister(a.slug, adminCookie, driveInit, {
+        periodId: a.periodId,
+        driveFileId: "orphan-403",
+      });
+      const s500 = await initUploadAndRegister(a.slug, adminCookie, driveInit, {
+        periodId: a.periodId,
+        driveFileId: "orphan-500",
+      });
+
+      const expiredRecentIso = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE upload_sessions SET expires_at = ? WHERE id = ?").bind(
+          expiredRecentIso,
+          s403.data.uploadSessionId
+        ),
+        env.DB.prepare("UPDATE upload_sessions SET expires_at = ? WHERE id = ?").bind(
+          expiredRecentIso,
+          s500.data.uploadSessionId
+        ),
+      ]);
+
+      const driveCron = createDriveHarness({
+        searchResultBySessionId: {
+          [s403.data.uploadSessionId]: { id: "orphan-403", trashed: false },
+          [s500.data.uploadSessionId]: { id: "orphan-500", trashed: false },
+        },
+        trashStatusById: {
+          "orphan-403": 403,
+          "orphan-500": 500,
+        },
+      });
+      globalThis.fetch = driveCron.mock;
+      await runScheduled();
+
+      const row403 = await env.DB.prepare("SELECT status FROM upload_sessions WHERE id = ?")
+        .bind(s403.data.uploadSessionId)
+        .first();
+      const row500 = await env.DB.prepare("SELECT status FROM upload_sessions WHERE id = ?")
+        .bind(s500.data.uploadSessionId)
+        .first();
+
+      expect(row403.status).toBe("expired");
+      expect(row500.status).toBe("pending");
+    });
   });
 
   describe("copy-from-period, ref-count Trash protection, and rename", () => {

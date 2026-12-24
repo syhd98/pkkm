@@ -336,9 +336,9 @@ async function handleFinalizeFailure({
   session,
   accessToken,
   driveFileId,
-  nowIso,
-  nowMs,
 }) {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
   const freshSession = await db
     .prepare("SELECT * FROM upload_sessions WHERE id = ? AND tenant_id = ? AND user_id = ?")
     .bind(session.id, tenant.id, admin.id)
@@ -867,8 +867,6 @@ export async function handleFinalizeUpload(request, env, slug) {
         session,
         accessToken,
         driveFileId,
-        nowIso,
-        nowMs,
       });
     }
   }
@@ -906,6 +904,9 @@ export async function handleFinalizeUpload(request, env, slug) {
   //   1) conditional evidence write
   //   2) conditional audit_logs insert (while session is still pending)
   //   3) conditional upload_sessions flip to 'completed' with result_evidence_id
+  // Capture a fresh timestamp after external Drive calls so mid-finalize expiry fails closed.
+  const commitNowMs = Date.now();
+  const commitNowIso = new Date(commitNowMs).toISOString();
   const evidenceId =
     session.purpose === "create" ? crypto.randomUUID() : session.target_evidence_id;
   const ext = MIME_TO_EXT.get(session.mime_type) || "OTHER";
@@ -966,12 +967,12 @@ export async function handleFinalizeUpload(request, env, slug) {
           session.indicator_code,
           session.slot_key,
           admin.id,
-          nowIso,
-          nowIso,
+          commitNowIso,
+          commitNowIso,
           session.id,
           tenant.id,
           admin.id,
-          nowIso,
+          commitNowIso,
           tenant.id,
           session.period_id
         )
@@ -1009,7 +1010,7 @@ export async function handleFinalizeUpload(request, env, slug) {
           session.drive_folder_id,
           ownerEmail,
           admin.id,
-          nowIso,
+          commitNowIso,
           session.target_evidence_id,
           tenant.id,
           session.period_id,
@@ -1017,7 +1018,7 @@ export async function handleFinalizeUpload(request, env, slug) {
           session.id,
           tenant.id,
           admin.id,
-          nowIso,
+          commitNowIso,
           tenant.id,
           session.period_id
         );
@@ -1045,11 +1046,11 @@ export async function handleFinalizeUpload(request, env, slug) {
     auditAction,
     evidenceId,
     auditDetailsJson,
-    nowIso,
+    commitNowIso,
     session.id,
     tenant.id,
     admin.id,
-    nowIso,
+    commitNowIso,
     evidenceId,
     tenant.id,
     session.period_id,
@@ -1074,7 +1075,7 @@ export async function handleFinalizeUpload(request, env, slug) {
     session.id,
     tenant.id,
     admin.id,
-    nowIso,
+    commitNowIso,
     evidenceId,
     tenant.id,
     session.period_id,
@@ -1090,8 +1091,6 @@ export async function handleFinalizeUpload(request, env, slug) {
       session,
       accessToken,
       driveFileId,
-      nowIso,
-      nowMs,
     });
   }
 
@@ -1456,6 +1455,17 @@ export async function runScheduledCleanup(env, nowIso = new Date().toISOString()
               const trashRes = await trashDriveFile(tokenEntry.accessToken, orphan.id);
               if (trashRes.trashed || trashRes.status === 404) {
                 if (trashRes.trashed) trashedCount += 1;
+                shouldMarkExpired = true;
+              } else if (trashRes.status === 403) {
+                console.error(
+                  JSON.stringify({
+                    event: "scheduled_session_cleanup_forbidden",
+                    tenantId: row.tenant_id,
+                    sessionId: row.id,
+                    driveFileId: orphan.id,
+                    status: 403,
+                  })
+                );
                 shouldMarkExpired = true;
               }
             }
