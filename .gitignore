@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev.vars
+tests/out/
+.worktrees/
+.superpowers/
+.DS_Store
+Thumbs.db
