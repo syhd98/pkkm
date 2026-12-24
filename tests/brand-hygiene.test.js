@@ -152,6 +152,9 @@ describe("Portal @PKKM 2026 scoring/notes popovers & wide preview modal CSS inva
     expect(css).toContain(".pt-chevron {");
     expect(css).toContain(".modal-root.preview-modal-root {");
     expect(css).toContain(".pdf-doc-row {");
+    expect(css).toContain(".workspace-grid.sidebar-collapsed {");
+    expect(css).toContain(".workspace-grid.sidebar-collapsed .sidebar {");
+    expect(css).not.toMatch(/\.sidebar-toggle\s*\{\s*display\s*:\s*none\s*;/);
     expect(css).toContain("50vw");
     expect(css).toContain("50vh");
   });

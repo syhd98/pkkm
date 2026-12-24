@@ -91,6 +91,7 @@ const els = {
   sidebarToggle: document.getElementById("sidebar-toggle"),
   sidebarBackdrop: document.getElementById("sidebar-backdrop"),
   sidebar: document.getElementById("sidebar"),
+  workspaceGrid: document.querySelector(".workspace-grid"),
   topbarSchoolLogo: document.getElementById("topbar-school-logo"),
   topbarPkkmLogo: document.getElementById("topbar-pkkm-logo"),
   brandName: document.getElementById("brand-madrasah-name"),
@@ -684,10 +685,42 @@ function applyHashRoute() {
   }
 }
 
+const MOBILE_SIDEBAR_MQ =
+  typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 960px)") : null;
+const SIDEBAR_COLLAPSE_KEY = "pkkm_sidebar_collapsed";
+let desktopSidebarCollapsed = false;
+try {
+  desktopSidebarCollapsed = window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1";
+} catch {}
+
+function isMobileSidebarMode() {
+  return MOBILE_SIDEBAR_MQ ? MOBILE_SIDEBAR_MQ.matches : window.innerWidth <= 960;
+}
+
+function syncSidebarUi() {
+  if (isMobileSidebarMode()) {
+    els.workspaceGrid?.classList.remove("sidebar-collapsed");
+    const isOpen = Boolean(els.sidebar?.classList.contains("open"));
+    els.sidebarBackdrop?.classList.toggle("hidden", !isOpen);
+    els.sidebarToggle?.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    els.sidebarToggle?.setAttribute("title", isOpen ? "Tutup navigasi" : "Buka navigasi");
+  } else {
+    els.sidebar?.classList.remove("open");
+    els.sidebarBackdrop?.classList.add("hidden");
+    els.workspaceGrid?.classList.toggle("sidebar-collapsed", desktopSidebarCollapsed);
+    const isVisible = !desktopSidebarCollapsed;
+    els.sidebarToggle?.setAttribute("aria-expanded", isVisible ? "true" : "false");
+    els.sidebarToggle?.setAttribute(
+      "title",
+      isVisible ? "Sembunyikan sidebar" : "Tampilkan sidebar"
+    );
+  }
+}
+
 function closeMobileSidebar() {
   els.sidebar?.classList.remove("open");
   els.sidebarBackdrop?.classList.add("hidden");
-  els.sidebarToggle?.setAttribute("aria-expanded", "false");
+  syncSidebarUi();
 }
 
 // ---------------- Data Loading ----------------
@@ -2279,11 +2312,20 @@ const hooks = (window.PKKM_PORTAL_HOOKS = Object.assign(
 
 // ---------------- Global Event Wiring ----------------
 els.sidebarToggle?.addEventListener("click", () => {
-  const isOpen = els.sidebar?.classList.toggle("open");
-  els.sidebarBackdrop?.classList.toggle("hidden", !isOpen);
-  els.sidebarToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  if (isMobileSidebarMode()) {
+    els.sidebar?.classList.toggle("open");
+    syncSidebarUi();
+    return;
+  }
+  desktopSidebarCollapsed = !desktopSidebarCollapsed;
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, desktopSidebarCollapsed ? "1" : "0");
+  } catch {}
+  closeAllPopovers();
+  syncSidebarUi();
 });
 els.sidebarBackdrop?.addEventListener("click", closeMobileSidebar);
+syncSidebarUi();
 
 els.periodSwitcher?.addEventListener("change", async (e) => {
   closeAllPopovers();
@@ -2351,12 +2393,19 @@ document.addEventListener("click", (e) => {
   }
 });
 
-window.addEventListener("resize", closeAllPopovers);
+window.addEventListener("resize", () => {
+  closeAllPopovers();
+  syncSidebarUi();
+});
 
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (activeScoreCode || activeNoteCode) {
       closeAllPopovers();
+      return;
+    }
+    if (isMobileSidebarMode() && els.sidebar?.classList.contains("open")) {
+      closeMobileSidebar();
       return;
     }
     if (els.modalRoot && !els.modalRoot.classList.contains("hidden")) {

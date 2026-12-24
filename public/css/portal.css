@@ -304,8 +304,10 @@ body {
   cursor: pointer;
 }
 
-.sidebar-toggle {
-  display: none;
+.sidebar-toggle:hover {
+  background: var(--emerald-50);
+  border-color: var(--emerald-600);
+  color: var(--emerald-900);
 }
 
 .account-controls {
@@ -362,6 +364,18 @@ body {
   inset: var(--header-h) 0 0 0;
   background: rgba(15, 23, 42, 0.35);
   z-index: 45;
+}
+
+.workspace-grid.sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace-grid.sidebar-collapsed .sidebar {
+  display: none;
+}
+
+.workspace-grid.sidebar-collapsed .main-content {
+  max-width: 1360px;
 }
 
 .sidebar-heading {
@@ -2519,13 +2533,19 @@ button.score-chip:hover {
 }
 
 /* Responsive */
+@media (min-width: 961px) {
+  .sidebar-backdrop {
+    display: none !important;
+  }
+}
+
 @media (max-width: 960px) {
   .workspace-grid {
     grid-template-columns: 1fr;
   }
 
-  .sidebar-toggle {
-    display: inline-flex;
+  .workspace-grid.sidebar-collapsed .sidebar {
+    display: flex;
   }
 
   .sidebar {
