@@ -1788,8 +1788,8 @@ function renderCetakView() {
     <div class="panel" id="pdf-export-hook">
       <div class="banner banner-blue" style="margin-bottom:0">
         <div class="banner-body">
-          <div class="banner-title">Ekspor PDF Hasil PKKM &amp; Catatan Asesor (Tahap 3)</div>
-          <div>Generator PDF dinamis berbasis font Unicode/Arabic dan logo ganda akan dipasang pada Tahap 3. Sementara itu, Anda dapat mengekspor backup JSON versi 3 di atas.</div>
+          <div class="banner-title">Memuat Modul Ekspor PDF...</div>
+          <div>Menyiapkan generator PDF dinamis Unicode/Arabic &amp; logo ganda.</div>
         </div>
       </div>
     </div>
@@ -1915,6 +1915,7 @@ function renderCetakView() {
   if (pdfEl && typeof hooks.pdfExporter === "function") {
     pdfEl.innerHTML = "";
     hooks.pdfExporter(pdfEl, {
+      slug: SLUG,
       tenant: state.tenant,
       period: state.activePeriod,
       user: state.user,
@@ -1922,8 +1923,11 @@ function renderCetakView() {
       assessment: a,
       combined: state.combined,
       isAdmin: state.user?.role === "admin",
+      template: PKKM_TEMPLATE,
       apiFetch,
       showToast,
+      openModal,
+      closeModal,
       esc,
     });
   }
