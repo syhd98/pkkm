@@ -4,7 +4,9 @@ import {
   buildDriveDownloadUrl,
   buildDrivePreviewUrl,
   buildDriveViewUrl,
+  createEvidenceUploadLock,
   isValidDriveFileId,
+  setModalLockedState,
   sliceFileChunks,
 } from "../public/js/evidence-manager.js";
 
@@ -161,5 +163,75 @@ describe("evidence-manager Google Drive ID validation and URL builders", () => {
       expect(() => buildDriveViewUrl(bad)).toThrow();
       expect(() => buildDriveDownloadUrl(bad)).toThrow();
     }
+  });
+});
+
+describe("evidence-manager upload concurrency lock and modal close guard", () => {
+  it("prevents concurrent acquire and blocks closing the locked modal", () => {
+    const lock = createEvidenceUploadLock();
+    expect(lock.isLocked()).toBe(false);
+    expect(lock.getActiveModalId()).toBeNull();
+    expect(lock.canOpenModal()).toBe(true);
+    expect(lock.canCloseModal("evidence-upload-modal")).toBe(true);
+
+    expect(lock.acquire("evidence-upload-modal")).toBe(true);
+    expect(lock.isLocked()).toBe(true);
+    expect(lock.getActiveModalId()).toBe("evidence-upload-modal");
+    expect(lock.isModalLocked("evidence-upload-modal")).toBe(true);
+    expect(lock.isModalLocked("evidence-update-modal")).toBe(false);
+    expect(lock.canOpenModal()).toBe(false);
+    expect(lock.canCloseModal("evidence-upload-modal")).toBe(false);
+
+    // Concurrent upload or replace attempt must be rejected while locked
+    expect(lock.acquire("evidence-upload-modal")).toBe(false);
+    expect(lock.acquire("evidence-update-modal")).toBe(false);
+    expect(lock.getActiveModalId()).toBe("evidence-upload-modal");
+
+    // Wrong modalId cannot release another modal's lock
+    expect(lock.release("evidence-update-modal")).toBe(false);
+    expect(lock.isLocked()).toBe(true);
+
+    // Matching modalId releases cleanly
+    expect(lock.release("evidence-upload-modal")).toBe(true);
+    expect(lock.isLocked()).toBe(false);
+    expect(lock.getActiveModalId()).toBeNull();
+    expect(lock.canOpenModal()).toBe(true);
+    expect(lock.canCloseModal("evidence-upload-modal")).toBe(true);
+
+    // Re-acquiring for update-replace works once released
+    expect(lock.acquire("evidence-update-modal")).toBe(true);
+    expect(lock.canCloseModal("evidence-update-modal")).toBe(false);
+    expect(lock.canOpenModal()).toBe(false);
+    expect(lock.release("evidence-update-modal")).toBe(true);
+  });
+
+  it("blocks modal close when modalEl.dataset.locked === '1' and toggles close buttons", () => {
+    const lock = createEvidenceUploadLock();
+    const closeBtns = [{ disabled: false }, { disabled: false }];
+    const fakeModal = {
+      dataset: {},
+      querySelectorAll(selector) {
+        return selector === "[data-ev-modal-close]" ? closeBtns : [];
+      },
+    };
+
+    expect(lock.canCloseModal("evidence-upload-modal", fakeModal)).toBe(true);
+
+    setModalLockedState(fakeModal, true);
+    expect(fakeModal.dataset.locked).toBe("1");
+    expect(closeBtns.every((btn) => btn.disabled === true)).toBe(true);
+    expect(lock.canCloseModal("evidence-upload-modal", fakeModal)).toBe(false);
+
+    setModalLockedState(fakeModal, false);
+    expect(fakeModal.dataset.locked).toBeUndefined();
+    expect(closeBtns.every((btn) => btn.disabled === false)).toBe(true);
+    expect(lock.canCloseModal("evidence-upload-modal", fakeModal)).toBe(true);
+  });
+
+  it("rejects empty or non-string modalId on acquire", () => {
+    const lock = createEvidenceUploadLock();
+    expect(() => lock.acquire("")).toThrow();
+    expect(() => lock.acquire(null)).toThrow();
+    expect(() => lock.acquire(123)).toThrow();
   });
 });

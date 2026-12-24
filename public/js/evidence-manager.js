@@ -125,6 +125,69 @@ export function buildDriveDownloadUrl(driveFileId) {
   return `https://drive.google.com/uc?export=download&id=${safeId}`;
 }
 
+/**
+ * Creates a concurrency and modal-dismissal lock shared across evidence upload/replace modals.
+ */
+export function createEvidenceUploadLock() {
+  let activeUploadModalId = null;
+
+  return {
+    isLocked() {
+      return activeUploadModalId !== null;
+    },
+    getActiveModalId() {
+      return activeUploadModalId;
+    },
+    isModalLocked(modalId) {
+      return Boolean(activeUploadModalId && modalId && activeUploadModalId === modalId);
+    },
+    acquire(modalId) {
+      if (typeof modalId !== "string" || !modalId) {
+        throw new Error("modalId wajib diisi untuk mengunci proses unggah.");
+      }
+      if (activeUploadModalId !== null) {
+        return false;
+      }
+      activeUploadModalId = modalId;
+      return true;
+    },
+    release(modalId) {
+      if (modalId === undefined || activeUploadModalId === modalId) {
+        activeUploadModalId = null;
+        return true;
+      }
+      return false;
+    },
+    canOpenModal() {
+      return activeUploadModalId === null;
+    },
+    canCloseModal(modalId, modalEl = null) {
+      if (this.isModalLocked(modalId)) {
+        return false;
+      }
+      if (modalEl?.dataset?.locked === "1") {
+        return false;
+      }
+      return true;
+    },
+  };
+}
+
+/**
+ * Marks a modal element as locked/unlocked and toggles its [data-ev-modal-close] buttons.
+ */
+export function setModalLockedState(modalEl, locked) {
+  if (!modalEl) return;
+  if (locked) {
+    modalEl.dataset.locked = "1";
+  } else {
+    delete modalEl.dataset.locked;
+  }
+  modalEl.querySelectorAll("[data-ev-modal-close]").forEach((btn) => {
+    btn.disabled = Boolean(locked);
+  });
+}
+
 function buildDriveFolderUrl(folderId) {
   if (!isValidDriveFileId(folderId)) return "";
   return `https://drive.google.com/drive/folders/${folderId}`;
@@ -364,6 +427,7 @@ function initBrowserModule() {
   const collapsedSlots = new Set(); // `${periodId}::${indCode}::${slotKey}`
   const mountedSlots = new Map(); // `${indCode}::${slotKey}` -> { slotEl, actionsEl, ctx }
   const backdropBound = new WeakSet();
+  const uploadLock = createEvidenceUploadLock();
   let activeModalId = null;
 
   function cacheKey(slug, periodId) {
@@ -417,19 +481,24 @@ function initBrowserModule() {
   }
 
   function openModalEl(modalId, html) {
+    if (!uploadLock.canOpenModal()) return null;
     const el = document.getElementById(modalId);
     if (!el) return null;
-    closeAllEvidenceModals();
+    if (!closeAllEvidenceModals()) return null;
+    delete el.dataset.locked;
     el.innerHTML = html;
     el.classList.remove("hidden");
     activeModalId = modalId;
 
     el.querySelectorAll("[data-ev-modal-close]").forEach((btn) => {
-      btn.addEventListener("click", () => closeModalEl(modalId));
+      btn.addEventListener("click", () => {
+        if (!uploadLock.canCloseModal(modalId, el)) return;
+        closeModalEl(modalId);
+      });
     });
     if (!backdropBound.has(el)) {
       el.addEventListener("click", (evt) => {
-        if (evt.target === el) {
+        if (evt.target === el && uploadLock.canCloseModal(modalId, el)) {
           closeModalEl(modalId);
         }
       });
@@ -440,15 +509,23 @@ function initBrowserModule() {
 
   function closeModalEl(modalId) {
     const el = document.getElementById(modalId);
-    if (!el) return;
+    if (!el) return false;
+    if (!uploadLock.canCloseModal(modalId, el)) {
+      return false;
+    }
+    delete el.dataset.locked;
     el.innerHTML = "";
     el.classList.add("hidden");
     if (activeModalId === modalId) {
       activeModalId = null;
     }
+    return true;
   }
 
   function closeAllEvidenceModals() {
+    if (uploadLock.isLocked()) {
+      return false;
+    }
     [
       "evidence-upload-modal",
       "evidence-update-modal",
@@ -457,16 +534,20 @@ function initBrowserModule() {
       "copy-evidence-modal",
     ].forEach((id) => {
       const el = document.getElementById(id);
-      if (el && !el.classList.contains("hidden")) {
+      if (el && uploadLock.canCloseModal(id, el) && !el.classList.contains("hidden")) {
+        delete el.dataset.locked;
         el.innerHTML = "";
         el.classList.add("hidden");
       }
     });
     activeModalId = null;
+    return true;
   }
 
   window.addEventListener("keydown", (evt) => {
     if (evt.key === "Escape" && activeModalId) {
+      const activeEl = document.getElementById(activeModalId);
+      if (!uploadLock.canCloseModal(activeModalId, activeEl)) return;
       closeModalEl(activeModalId);
     }
   });
@@ -784,6 +865,13 @@ function initBrowserModule() {
   }
 
   function openUploadModal(ctx) {
+    if (uploadLock.isLocked()) {
+      ctx?.showToast?.({
+        message: "Sedang ada proses unggah/ganti berkas yang berjalan. Tunggu hingga selesai.",
+        tone: "warning",
+      });
+      return;
+    }
     const esc = ctx.esc || defaultEsc;
     const slug = resolveSlug(ctx);
     const { tenant, period, indicator, slot, apiFetch, showToast } = ctx;
@@ -949,7 +1037,7 @@ function initBrowserModule() {
     });
 
     submitBtn?.addEventListener("click", async () => {
-      if (isUploading || !isDriveConnected) return;
+      if (isUploading || uploadLock.isLocked() || !isDriveConnected) return;
       showErr("");
 
       const pendingIndices = queuedItems
@@ -964,7 +1052,9 @@ function initBrowserModule() {
         }
       }
 
+      if (!uploadLock.acquire("evidence-upload-modal")) return;
       isUploading = true;
+      setModalLockedState(modal, true);
       if (filesInput) filesInput.disabled = true;
       if (submitBtn) submitBtn.disabled = true;
       renderQueue();
@@ -972,62 +1062,72 @@ function initBrowserModule() {
 
       let successCount = 0;
       let failCount = 0;
+      let unexpectedErr = null;
 
-      // Strict sequential upload so parallel calls never race to create duplicate indicator folders.
-      for (let pos = 0; pos < pendingIndices.length; pos += 1) {
-        const idx = pendingIndices[pos];
-        const item = queuedItems[idx];
-        if (overallBox) {
-          overallBox.textContent = `Mengunggah berkas ${pos + 1} dari ${pendingIndices.length}...`;
-        }
-        updateItemUi(idx, { status: "Memulai...", progress: 2, error: "" });
-        try {
-          const result = await executeResumableEvidenceUpload({
-            slug,
-            apiFetch,
-            file: item.file,
-            mimeType: item.mimeType,
-            initPayload: {
-              periodId: period.id,
-              purpose: "create",
-              indicatorCode: indicator.code,
-              slotKey: slot.key,
-              displayName: item.displayName.trim(),
-              filename: item.file.name,
+      try {
+        // Strict sequential upload so parallel calls never race to create duplicate indicator folders.
+        for (let pos = 0; pos < pendingIndices.length; pos += 1) {
+          const idx = pendingIndices[pos];
+          const item = queuedItems[idx];
+          if (overallBox) {
+            overallBox.textContent = `Mengunggah berkas ${pos + 1} dari ${pendingIndices.length}...`;
+          }
+          updateItemUi(idx, { status: "Memulai...", progress: 2, error: "" });
+          try {
+            const result = await executeResumableEvidenceUpload({
+              slug,
+              apiFetch,
+              file: item.file,
               mimeType: item.mimeType,
-              fileSize: item.file.size,
-            },
-            onStatus: (msg) => updateItemUi(idx, { status: msg }),
-            onProgress: (loaded, total) => {
-              const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
-              updateItemUi(idx, { progress: pct });
-            },
-          });
-          successCount += 1;
-          updateItemUi(idx, {
-            done: true,
-            progress: 100,
-            status:
-              result.via === "chunk"
-                ? "Selesai (via proxy 4 MiB)"
-                : "Selesai diunggah",
-          });
-        } catch (err) {
-          failCount += 1;
-          updateItemUi(idx, {
-            error: err?.message || "Gagal mengunggah berkas.",
-          });
+              initPayload: {
+                periodId: period.id,
+                purpose: "create",
+                indicatorCode: indicator.code,
+                slotKey: slot.key,
+                displayName: item.displayName.trim(),
+                filename: item.file.name,
+                mimeType: item.mimeType,
+                fileSize: item.file.size,
+              },
+              onStatus: (msg) => updateItemUi(idx, { status: msg }),
+              onProgress: (loaded, total) => {
+                const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
+                updateItemUi(idx, { progress: pct });
+              },
+            });
+            successCount += 1;
+            updateItemUi(idx, {
+              done: true,
+              progress: 100,
+              status:
+                result.via === "chunk"
+                  ? "Selesai (via proxy 4 MiB)"
+                  : "Selesai diunggah",
+            });
+          } catch (err) {
+            failCount += 1;
+            updateItemUi(idx, {
+              error: err?.message || "Gagal mengunggah berkas.",
+            });
+          }
         }
+
+        if (successCount > 0) {
+          await loadEvidenceForPeriod(slug, period.id, apiFetch, { force: true });
+        }
+      } catch (err) {
+        unexpectedErr = err;
+      } finally {
+        isUploading = false;
+        uploadLock.release("evidence-upload-modal");
+        setModalLockedState(modal, false);
+        if (filesInput) filesInput.disabled = !isDriveConnected;
       }
 
-      isUploading = false;
-      if (filesInput) filesInput.disabled = !isDriveConnected;
-
-      if (successCount > 0) {
-        await loadEvidenceForPeriod(slug, period.id, apiFetch, { force: true });
-      }
-
-      if (failCount === 0) {
+      if (unexpectedErr) {
+        showErr(unexpectedErr?.message || "Terjadi kesalahan saat mengunggah berkas.");
+        renderQueue();
+      } else if (failCount === 0) {
         closeModalEl("evidence-upload-modal");
         showToast({
           message: `${successCount} berkas bukti berhasil diunggah.`,
@@ -1044,6 +1144,13 @@ function initBrowserModule() {
   }
 
   function openUpdateModal(evidence, ctx) {
+    if (uploadLock.isLocked()) {
+      ctx?.showToast?.({
+        message: "Sedang ada proses unggah/ganti berkas yang berjalan. Tunggu hingga selesai.",
+        tone: "warning",
+      });
+      return;
+    }
     const esc = ctx.esc || defaultEsc;
     const slug = resolveSlug(ctx);
     const { tenant, period, apiFetch, showToast } = ctx;
@@ -1188,7 +1295,7 @@ function initBrowserModule() {
 
     form?.addEventListener("submit", async (evt) => {
       evt.preventDefault();
-      if (isSubmitting) return;
+      if (isSubmitting || uploadLock.isLocked()) return;
       showErr("");
       const displayName = nameInput?.value.trim() || "";
       if (!displayName) {
@@ -1196,9 +1303,17 @@ function initBrowserModule() {
         return;
       }
 
+      if (!uploadLock.acquire("evidence-update-modal")) return;
       isSubmitting = true;
+      setModalLockedState(modal, true);
       if (submitBtn) submitBtn.disabled = true;
+      if (fileInput) fileInput.disabled = true;
+      if (nameInput) nameInput.disabled = true;
+      if (useNewNameBtn) useNewNameBtn.disabled = true;
+      if (clearNewFileBtn) clearNewFileBtn.disabled = true;
 
+      let toastPayload = null;
+      let submitErr = null;
       try {
         if (!selectedFile) {
           const res = await apiFetch(
@@ -1209,11 +1324,10 @@ function initBrowserModule() {
             }
           );
           await loadEvidenceForPeriod(slug, period.id, apiFetch, { force: true });
-          closeModalEl("evidence-update-modal");
-          showToast({
+          toastPayload = {
             message: res.driveNote || "Nama bukti berhasil diperbarui.",
             tone: res.driveNote ? "warning" : "success",
-          });
+          };
         } else {
           progressWrap?.classList.remove("hidden");
           const result = await executeResumableEvidenceUpload({
@@ -1241,19 +1355,32 @@ function initBrowserModule() {
             },
           });
           await loadEvidenceForPeriod(slug, period.id, apiFetch, { force: true });
-          closeModalEl("evidence-update-modal");
-          showToast({
+          toastPayload = {
             message:
               result.via === "chunk"
                 ? "Berkas bukti berhasil diganti (via proxy 4 MiB)."
                 : "Berkas bukti berhasil diganti.",
             tone: "success",
-          });
+          };
         }
       } catch (err) {
-        showErr(err?.message || "Gagal memperbarui bukti.");
+        submitErr = err;
+      } finally {
         isSubmitting = false;
+        uploadLock.release("evidence-update-modal");
+        setModalLockedState(modal, false);
         if (submitBtn) submitBtn.disabled = false;
+        if (fileInput) fileInput.disabled = !isDriveConnected;
+        if (nameInput) nameInput.disabled = false;
+        if (useNewNameBtn) useNewNameBtn.disabled = false;
+        if (clearNewFileBtn) clearNewFileBtn.disabled = false;
+      }
+
+      if (submitErr) {
+        showErr(submitErr?.message || "Gagal memperbarui bukti.");
+      } else {
+        closeModalEl("evidence-update-modal");
+        if (toastPayload) showToast(toastPayload);
       }
     });
   }
