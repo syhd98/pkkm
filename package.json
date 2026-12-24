@@ -1,0 +1,25 @@
+{
+  "name": "pkkm-saas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-madrasah, multi-year PKKM SaaS portal on Cloudflare Workers + D1 with buyer-owned Google Drive storage.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "extract:template": "node scripts/extract-template.mjs",
+    "seed:superadmin": "node scripts/seed-superadmin.mjs"
+  },
+  "dependencies": {
+    "bidi-js": "1.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@pdf-lib/fontkit": "1.1.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  }
+}

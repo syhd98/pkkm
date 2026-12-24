@@ -1,0 +1,41 @@
+import path from "node:path";
+import { defineConfig } from "vitest/config";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+
+const migrationsDir = path.resolve(import.meta.dirname, "migrations");
+
+export default defineConfig(async () => {
+  const migrations = await readD1Migrations(migrationsDir);
+
+  return {
+    test: {
+      projects: [
+        {
+          plugins: [
+            cloudflareTest({
+              wrangler: { configPath: "./wrangler.jsonc" },
+              miniflare: {
+                bindings: {
+                  TEST_MIGRATIONS: migrations,
+                },
+              },
+            }),
+          ],
+          test: {
+            name: "workers",
+            include: ["tests/**/*.test.js"],
+            exclude: ["tests/pdf-export.test.js", "tests/scoring.test.js"],
+            setupFiles: ["./tests/setup-d1.js"],
+          },
+        },
+        {
+          test: {
+            name: "node",
+            environment: "node",
+            include: ["tests/pdf-export.test.js", "tests/scoring.test.js"],
+          },
+        },
+      ],
+    },
+  };
+});
