@@ -51,6 +51,13 @@ function formatDate(iso) {
   return d.toLocaleDateString("id-ID", { dateStyle: "medium" });
 }
 
+function formatUtcDate(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleDateString("id-ID", { dateStyle: "medium", timeZone: "UTC" });
+}
+
 function formatDateTime(iso) {
   if (!iso) return "-";
   const d = new Date(iso);
@@ -241,7 +248,7 @@ function renderSubscriptionCell(tenant) {
   if (!tenant.subscription_until) {
     return `<span class="chip chip-slate">Tanpa Batas</span>`;
   }
-  const dateLabel = formatDate(tenant.subscription_until);
+  const dateLabel = formatUtcDate(tenant.subscription_until);
   if (tenant.subscriptionExpired) {
     return `
       <span class="chip chip-amber">Grace Mode (Berakhir)</span>
@@ -406,19 +413,25 @@ function findTenantById(id) {
   );
 }
 
-async function loadTenants() {
+async function loadTenants({ refreshCache = false } = {}) {
   state.loadingTenants = true;
   renderTenantsTable();
   try {
     const query = state.tenantQuery.trim();
-    const qs = query ? `?q=${encodeURIComponent(query)}` : "";
-    const data = await apiFetch(`/api/super/tenants${qs}`);
-    state.tenants = Array.isArray(data?.tenants) ? data.tenants : [];
     if (!query) {
+      const data = await apiFetch("/api/super/tenants");
+      state.tenants = Array.isArray(data?.tenants) ? data.tenants : [];
       state.allTenantsCache = state.tenants.slice();
-    } else if (state.allTenantsCache.length === 0) {
-      const full = await apiFetch("/api/super/tenants");
+    } else if (refreshCache || state.allTenantsCache.length === 0) {
+      const [filtered, full] = await Promise.all([
+        apiFetch(`/api/super/tenants?q=${encodeURIComponent(query)}`),
+        apiFetch("/api/super/tenants"),
+      ]);
+      state.tenants = Array.isArray(filtered?.tenants) ? filtered.tenants : [];
       state.allTenantsCache = Array.isArray(full?.tenants) ? full.tenants : [];
+    } else {
+      const data = await apiFetch(`/api/super/tenants?q=${encodeURIComponent(query)}`);
+      state.tenants = Array.isArray(data?.tenants) ? data.tenants : [];
     }
     renderKpis();
     syncAuditTenantSelect();
@@ -782,7 +795,7 @@ function openAddTenantModal() {
           });
           closeModal();
           showToast(`Madrasah "${created.tenant.name}" berhasil dibuat (/m/${created.tenant.slug}).`);
-          await loadTenants();
+          await loadTenants({ refreshCache: true });
         } catch (err) {
           errBox.textContent = err.message || "Gagal membuat tenant.";
           errBox.classList.remove("hidden");
@@ -912,7 +925,7 @@ function openEditTenantModal(tenant) {
           });
           closeModal();
           showToast(`Data madrasah "${payload.name}" berhasil diperbarui.`);
-          await loadTenants();
+          await loadTenants({ refreshCache: true });
         } catch (err) {
           errBox.textContent = err.message || "Gagal memperbarui data tenant.";
           errBox.classList.remove("hidden");
@@ -1038,7 +1051,7 @@ function openToggleStatusModal(tenant) {
               ? `Madrasah "${tenant.name}" telah ditangguhkan.`
               : `Madrasah "${tenant.name}" telah diaktifkan kembali.`
           );
-          await loadTenants();
+          await loadTenants({ refreshCache: true });
         } catch (err) {
           errBox.textContent = err.message || "Gagal mengubah status madrasah.";
           errBox.classList.remove("hidden");
@@ -1135,7 +1148,7 @@ async function openRestorePeriodsModal(tenant) {
                 );
                 showToast(`Periode "${res?.period?.label || periodId}" berhasil dipulihkan.`);
                 await fetchAndRenderPeriods();
-                await loadTenants();
+                await loadTenants({ refreshCache: true });
               } catch (err) {
                 errBox.textContent = err.message || "Gagal memulihkan periode.";
                 errBox.classList.remove("hidden");
@@ -1219,7 +1232,7 @@ function openPermanentDeleteModal(tenant) {
           if (state.auditTenantId === tenant.id) {
             state.auditTenantId = "";
           }
-          await loadTenants();
+          await loadTenants({ refreshCache: true });
         } catch (err) {
           errBox.textContent = err.message || "Gagal menghapus tenant secara permanen.";
           errBox.classList.remove("hidden");
@@ -1321,7 +1334,7 @@ function bindEvents() {
   });
 
   dom.btnAddTenant.addEventListener("click", openAddTenantModal);
-  dom.btnRefreshTenants.addEventListener("click", () => loadTenants());
+  dom.btnRefreshTenants.addEventListener("click", () => loadTenants({ refreshCache: true }));
 
   dom.tenantSearchForm.addEventListener("submit", (ev) => {
     ev.preventDefault();
