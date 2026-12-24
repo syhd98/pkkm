@@ -2775,6 +2775,143 @@ function initBrowserPdfModule() {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
+  let activePreviewBlobUrl = null;
+  let previewModalListenersBound = false;
+
+  function fallbackEsc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (ch) => {
+      switch (ch) {
+        case "&":
+          return "&amp;";
+        case "<":
+          return "&lt;";
+        case ">":
+          return "&gt;";
+        case '"':
+          return "&quot;";
+        case "'":
+          return "&#39;";
+        default:
+          return ch;
+      }
+    });
+  }
+
+  function formatPdfSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n >= 1024 * 1024) {
+      return `${(n / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+    }
+    return `${Math.max(1, Math.round(n / 1024))} KB`;
+  }
+
+  function closePdfPreviewModal() {
+    const modalEl = document.getElementById("pdf-preview-modal");
+    if (modalEl) {
+      const iframe = modalEl.querySelector("#pdf-preview-iframe");
+      if (iframe) iframe.setAttribute("src", "about:blank");
+      modalEl.innerHTML = "";
+      modalEl.classList.add("hidden");
+    }
+    if (activePreviewBlobUrl) {
+      const urlToRevoke = activePreviewBlobUrl;
+      activePreviewBlobUrl = null;
+      URL.revokeObjectURL(urlToRevoke);
+    }
+  }
+
+  function openPdfPreviewModal({ pdfBytes, filename, title, subtitle, isDraft, esc, showToast }) {
+    const safeEsc = typeof esc === "function" ? esc : fallbackEsc;
+    const notify = typeof showToast === "function" ? showToast : () => {};
+
+    closePdfPreviewModal();
+
+    const blob = new Blob([pdfBytes], { type: "application/pdf" });
+    const blobUrl = URL.createObjectURL(blob);
+    activePreviewBlobUrl = blobUrl;
+
+    const modalEl = document.getElementById("pdf-preview-modal");
+    if (!modalEl) {
+      window.open(blobUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    if (!previewModalListenersBound) {
+      modalEl.addEventListener("click", (evt) => {
+        if (evt.target === modalEl) closePdfPreviewModal();
+      });
+      document.addEventListener("keydown", (evt) => {
+        if (evt.key === "Escape" && !modalEl.classList.contains("hidden")) {
+          closePdfPreviewModal();
+        }
+      });
+      previewModalListenersBound = true;
+    }
+
+    const draftBadge = isDraft
+      ? `<span class="chip chip-amber" style="margin-left:8px;vertical-align:middle">DRAFT</span>`
+      : "";
+    const byteLen = pdfBytes?.byteLength ?? pdfBytes?.length ?? 0;
+
+    modalEl.setAttribute("aria-label", title || "Pratinjau Dokumen PDF");
+    modalEl.innerHTML = `
+      <div class="modal-card modal-card-wide modal-card-preview">
+        <div class="preview-modal-header">
+          <div class="preview-header-info">
+            <h2 class="modal-title">${safeEsc(title)}${draftBadge}</h2>
+            <div class="field-hint">${safeEsc(subtitle)} &bull; ${safeEsc(filename)} &bull; ${safeEsc(formatPdfSize(byteLen))}</div>
+          </div>
+          <div class="preview-header-actions">
+            <a class="preview-header-btn" href="${safeEsc(blobUrl)}" target="_blank" rel="noopener noreferrer">Buka Tab Baru</a>
+            <button type="button" id="btn-pdf-preview-print" class="preview-header-btn">Cetak</button>
+            <button type="button" id="btn-pdf-preview-download" class="preview-header-btn preview-btn-download">Unduh PDF</button>
+            <button type="button" class="preview-header-btn preview-btn-close" data-pdf-preview-close aria-label="Tutup">&times; Tutup</button>
+          </div>
+        </div>
+        <div class="pdf-preview-mobile-bar">
+          Jika pratinjau PDF tidak muncul di browser HP, ketuk "Buka Tab Baru" atau "Unduh PDF".
+        </div>
+        <div class="preview-frame-wrap">
+          <iframe
+            id="pdf-preview-iframe"
+            class="preview-iframe"
+            src="${safeEsc(blobUrl)}"
+            title="Pratinjau ${safeEsc(title)}"
+          ></iframe>
+        </div>
+      </div>
+    `;
+    modalEl.classList.remove("hidden");
+
+    modalEl.querySelectorAll("[data-pdf-preview-close]").forEach((btn) => {
+      btn.addEventListener("click", closePdfPreviewModal);
+    });
+
+    modalEl.querySelector("#btn-pdf-preview-download")?.addEventListener("click", () => {
+      triggerPdfDownload(pdfBytes, filename);
+      notify({
+        message: isDraft
+          ? `DRAFT PDF berhasil diunduh: ${filename}`
+          : `PDF resmi berhasil diunduh: ${filename}`,
+        tone: "success",
+      });
+    });
+
+    modalEl.querySelector("#btn-pdf-preview-print")?.addEventListener("click", () => {
+      const iframe = modalEl.querySelector("#pdf-preview-iframe");
+      try {
+        iframe?.contentWindow?.focus();
+        iframe?.contentWindow?.print();
+      } catch {
+        window.open(blobUrl, "_blank", "noopener,noreferrer");
+        notify({
+          message: "Pratinjau dibuka di tab baru untuk dicetak.",
+          tone: "warning",
+        });
+      }
+    });
+  }
+
   function ensureVendorLibraries() {
     const PDFLib = window.PDFLib;
     const fontkit = window.fontkit;
@@ -2802,6 +2939,7 @@ function initBrowserPdfModule() {
       closeModal,
       esc,
     } = ctx;
+    const safeEsc = typeof esc === "function" ? esc : fallbackEsc;
     const summary = assessment?.summary || computeSummary(assessment?.scores || {}, period?.pkkm_mode);
     const notesMap = assessment?.notes || {};
     const mode = period?.pkkm_mode === "4_tahunan" ? "4_tahunan" : "tahunan";
@@ -2810,61 +2948,102 @@ function initBrowserPdfModule() {
     const canExportCombined = Boolean(isAdmin && combined?.canExportCombined && completeCount >= 2);
     const unscoredCount = Math.max(0, summary.totalIndicators - summary.totalScored);
     const modeText = mode === "4_tahunan" ? "4 Tahunan (16 hal. + lampiran)" : "Tahunan (15 hal. + lampiran)";
+    const periodLabel = period?.year_label || period?.label || "";
 
     container.innerHTML = `
       <div class="part-header" style="margin-bottom:12px">
         <div>
-          <h2 style="margin:0;font-size:16px;color:var(--emerald-900)">Unduh Dokumen PDF Resmi</h2>
+          <h2 style="margin:0;font-size:16px;color:var(--emerald-900)">Pratinjau &amp; Unduh Dokumen PDF Resmi</h2>
           <p class="field-hint" style="margin:3px 0 0">
-            Mendukung Unicode &amp; teks Arab (BiDi), logo ganda tersimpan periode, serta mode ${esc(modeText)}.
+            Mendukung Unicode &amp; teks Arab (BiDi), logo ganda tersimpan periode, serta mode ${safeEsc(modeText)}.
           </p>
         </div>
         <span class="chip ${summary.isComplete ? "chip-emerald" : "chip-amber"}">
-          ${esc(summary.isComplete ? "Siap Cetak Final" : `Mode DRAFT (${summary.totalScored}/${summary.totalIndicators})`)}
+          ${safeEsc(summary.isComplete ? "Siap Cetak Final" : `Mode DRAFT (${summary.totalScored}/${summary.totalIndicators})`)}
         </span>
       </div>
 
       <div class="field" style="margin-bottom:14px">
-        <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13.5px">
+        <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:14.5px">
           <input type="checkbox" id="pdf-include-notes" ${noteCount > 0 ? "checked" : ""} ${noteCount === 0 ? "disabled" : ""}>
           <span>Sertakan Lampiran Catatan &amp; Rekomendasi Asesor (${noteCount} indikator bercatatan)</span>
         </label>
       </div>
 
-      <div class="toolbar-group" style="flex-wrap:wrap;gap:10px">
-        <button type="button" id="btn-pdf-hasil" class="btn btn-primary">
-          ${summary.isComplete ? "Unduh / Cetak Hasil PKKM PDF" : "Unduh DRAFT Hasil PKKM PDF"}
-        </button>
-        <button type="button" id="btn-pdf-catatan" class="btn btn-secondary" ${noteCount === 0 ? "disabled" : ""}>
-          Unduh Catatan Asesor PDF (${noteCount})
-        </button>
+      <div class="pdf-doc-list">
+        <div class="pdf-doc-row">
+          <div class="pdf-doc-info">
+            <h3 class="pdf-doc-title">${summary.isComplete ? "Hasil PKKM PDF" : "DRAFT Hasil PKKM PDF"}</h3>
+            <p class="pdf-doc-desc">${
+              summary.isComplete
+                ? `Dokumen hasil penilaian lengkap (${summary.totalScored}/${summary.totalIndicators} indikator) siap dicetak resmi.`
+                : `Masih ${unscoredCount} indikator belum dinilai (${summary.totalScored}/${summary.totalIndicators}) — diberi tanda DRAFT tanpa predikat akhir.`
+            }</p>
+          </div>
+          <div class="pdf-doc-actions">
+            <button type="button" id="btn-pdf-hasil-preview" class="btn btn-secondary">Pratinjau PDF</button>
+            <button type="button" id="btn-pdf-hasil" class="btn btn-primary">
+              ${summary.isComplete ? "Unduh PDF" : "Unduh DRAFT PDF"}
+            </button>
+          </div>
+        </div>
+
+        <div class="pdf-doc-row">
+          <div class="pdf-doc-info">
+            <h3 class="pdf-doc-title">Catatan &amp; Rekomendasi Asesor PDF</h3>
+            <p class="pdf-doc-desc">${
+              noteCount > 0
+                ? `Ringkasan terstruktur berisi ${noteCount} indikator yang memiliki catatan atau rekomendasi penilai.`
+                : "Belum ada catatan asesor pada periode ini."
+            }</p>
+          </div>
+          <div class="pdf-doc-actions">
+            <button type="button" id="btn-pdf-catatan-preview" class="btn btn-secondary" ${noteCount === 0 ? "disabled" : ""}>Pratinjau PDF</button>
+            <button type="button" id="btn-pdf-catatan" class="btn btn-secondary" ${noteCount === 0 ? "disabled" : ""}>
+              Unduh PDF (${noteCount})
+            </button>
+          </div>
+        </div>
+
         ${
           isAdmin
-            ? `<button type="button" id="btn-pdf-gabungan" class="btn btn-amber" ${canExportCombined ? "" : "disabled"}>
-                 Unduh Rekap Gabungan PDF (${completeCount} Asesor Lengkap)
-               </button>`
+            ? `<div class="pdf-doc-row">
+                 <div class="pdf-doc-info">
+                   <h3 class="pdf-doc-title">Rekap Rata-Rata Gabungan PDF</h3>
+                   <p class="pdf-doc-desc">${
+                     canExportCombined
+                       ? `Rekap rata-rata gabungan dari ${completeCount} asesor yang telah menilai lengkap.`
+                       : `Aktif bila minimal 2 asesor telah menilai seluruh ${summary.totalIndicators} indikator (saat ini: ${completeCount}).`
+                   }</p>
+                 </div>
+                 <div class="pdf-doc-actions">
+                   <button type="button" id="btn-pdf-gabungan-preview" class="btn btn-secondary" ${canExportCombined ? "" : "disabled"}>Pratinjau PDF</button>
+                   <button type="button" id="btn-pdf-gabungan" class="btn btn-amber" ${canExportCombined ? "" : "disabled"}>
+                     Unduh PDF (${completeCount} Asesor)
+                   </button>
+                 </div>
+               </div>`
             : ""
         }
       </div>
-      ${
-        isAdmin && !canExportCombined
-          ? `<p class="field-hint" style="margin:8px 0 0">
-               Rekap Rata-Rata Gabungan PDF aktif bila minimal 2 asesor telah menilai seluruh ${summary.totalIndicators} indikator.
-             </p>`
-          : ""
-      }
       <p id="pdf-export-status" class="field-hint hidden" style="margin:10px 0 0"></p>
     `;
 
     const statusEl = container.querySelector("#pdf-export-status");
+    const btnHasilPreview = container.querySelector("#btn-pdf-hasil-preview");
     const btnHasil = container.querySelector("#btn-pdf-hasil");
+    const btnCatatanPreview = container.querySelector("#btn-pdf-catatan-preview");
     const btnCatatan = container.querySelector("#btn-pdf-catatan");
+    const btnGabunganPreview = container.querySelector("#btn-pdf-gabungan-preview");
     const btnGabungan = container.querySelector("#btn-pdf-gabungan");
     const chkNotes = container.querySelector("#pdf-include-notes");
 
     function setBusy(busy, label = "") {
+      if (btnHasilPreview) btnHasilPreview.disabled = busy;
       if (btnHasil) btnHasil.disabled = busy;
+      if (btnCatatanPreview) btnCatatanPreview.disabled = busy || noteCount === 0;
       if (btnCatatan) btnCatatan.disabled = busy || noteCount === 0;
+      if (btnGabunganPreview) btnGabunganPreview.disabled = busy || !canExportCombined;
       if (btnGabungan) btnGabungan.disabled = busy || !canExportCombined;
       if (statusEl) {
         if (busy && label) {
@@ -2877,34 +3056,80 @@ function initBrowserPdfModule() {
       }
     }
 
+    async function buildHasilPdf() {
+      const { PDFLib, fontkit, bidi } = ensureVendorLibraries();
+      const [instrumenBytes, fontsBundle, logosBundle] = await Promise.all([
+        loadInstrumenBytes(),
+        loadFontsBundle(),
+        resolvePeriodLogos(slug, period, tenant),
+      ]);
+      const includeNotes = Boolean(chkNotes?.checked && noteCount > 0);
+      const indicatorMeta = buildIndicatorMetaMap(template);
+      const pdfBytes = await generateHasilPkkmPdf(
+        PDFLib,
+        fontkit,
+        instrumenBytes,
+        fontsBundle,
+        logosBundle,
+        assessment.scores || {},
+        period,
+        assessment.assessorMeta || {},
+        {
+          includeNotes,
+          notesMap,
+          indicatorMeta,
+          bidi,
+        }
+      );
+      const filename = buildPdfFilename("hasil", slug, periodLabel);
+      return { pdfBytes, filename };
+    }
+
+    async function buildCatatanPdf() {
+      const { PDFLib, fontkit, bidi } = ensureVendorLibraries();
+      const [fontsBundle, logosBundle] = await Promise.all([
+        loadFontsBundle(),
+        resolvePeriodLogos(slug, period, tenant),
+      ]);
+      const indicatorMeta = buildIndicatorMetaMap(template);
+      const pdfBytes = await generateCatatanAsesorPdf(
+        PDFLib,
+        fontkit,
+        fontsBundle,
+        logosBundle,
+        notesMap,
+        assessment.scores || {},
+        period,
+        assessment.assessorMeta || {},
+        { indicatorMeta, bidi }
+      );
+      const filename = buildPdfFilename("catatan", slug, periodLabel);
+      return { pdfBytes, filename };
+    }
+
+    async function buildGabunganPdf() {
+      const { PDFLib, fontkit, bidi } = ensureVendorLibraries();
+      const [fontsBundle, logosBundle] = await Promise.all([
+        loadFontsBundle(),
+        resolvePeriodLogos(slug, period, tenant),
+      ]);
+      const pdfBytes = await generateRekapGabunganPdf(
+        PDFLib,
+        fontkit,
+        fontsBundle,
+        logosBundle,
+        combined,
+        period,
+        { bidi }
+      );
+      const filename = buildPdfFilename("rekap_gabungan", slug, periodLabel);
+      return { pdfBytes, filename };
+    }
+
     async function runHasilExport() {
       setBusy(true, "Menyiapkan font Unicode/Arabic, logo periode, dan menyusun Hasil PKKM PDF...");
       try {
-        const { PDFLib, fontkit, bidi } = ensureVendorLibraries();
-        const [instrumenBytes, fontsBundle, logosBundle] = await Promise.all([
-          loadInstrumenBytes(),
-          loadFontsBundle(),
-          resolvePeriodLogos(slug, period, tenant),
-        ]);
-        const includeNotes = Boolean(chkNotes?.checked && noteCount > 0);
-        const indicatorMeta = buildIndicatorMetaMap(template);
-        const pdfBytes = await generateHasilPkkmPdf(
-          PDFLib,
-          fontkit,
-          instrumenBytes,
-          fontsBundle,
-          logosBundle,
-          assessment.scores || {},
-          period,
-          assessment.assessorMeta || {},
-          {
-            includeNotes,
-            notesMap,
-            indicatorMeta,
-            bidi,
-          }
-        );
-        const filename = buildPdfFilename("hasil", slug, period?.year_label || period?.label);
+        const { pdfBytes, filename } = await buildHasilPdf();
         triggerPdfDownload(pdfBytes, filename);
         showToast({
           message: summary.isComplete
@@ -2918,6 +3143,28 @@ function initBrowserPdfModule() {
         setBusy(false);
       }
     }
+
+    btnHasilPreview?.addEventListener("click", async () => {
+      setBusy(true, "Menyiapkan pratinjau Hasil PKKM PDF...");
+      try {
+        const { pdfBytes, filename } = await buildHasilPdf();
+        openPdfPreviewModal({
+          pdfBytes,
+          filename,
+          title: summary.isComplete ? "Hasil PKKM PDF" : "DRAFT Hasil PKKM PDF",
+          subtitle: summary.isComplete
+            ? `Final — ${summary.totalScored}/${summary.totalIndicators} indikator`
+            : `DRAFT — ${summary.totalScored}/${summary.totalIndicators} indikator`,
+          isDraft: !summary.isComplete,
+          esc: safeEsc,
+          showToast,
+        });
+      } catch (err) {
+        showToast({ message: err?.message || "Gagal membuat pratinjau Hasil PKKM PDF.", tone: "error" });
+      } finally {
+        setBusy(false);
+      }
+    });
 
     btnHasil?.addEventListener("click", () => {
       if (!summary.isComplete && typeof openModal === "function") {
@@ -2945,28 +3192,32 @@ function initBrowserPdfModule() {
       runHasilExport();
     });
 
+    btnCatatanPreview?.addEventListener("click", async () => {
+      if (noteCount === 0) return;
+      setBusy(true, "Menyiapkan pratinjau Catatan & Rekomendasi Asesor PDF...");
+      try {
+        const { pdfBytes, filename } = await buildCatatanPdf();
+        openPdfPreviewModal({
+          pdfBytes,
+          filename,
+          title: "Catatan & Rekomendasi Asesor PDF",
+          subtitle: `${noteCount} indikator bercatatan`,
+          isDraft: false,
+          esc: safeEsc,
+          showToast,
+        });
+      } catch (err) {
+        showToast({ message: err?.message || "Gagal membuat pratinjau Catatan Asesor PDF.", tone: "error" });
+      } finally {
+        setBusy(false);
+      }
+    });
+
     btnCatatan?.addEventListener("click", async () => {
       if (noteCount === 0) return;
       setBusy(true, "Menyusun Catatan & Rekomendasi Asesor PDF...");
       try {
-        const { PDFLib, fontkit, bidi } = ensureVendorLibraries();
-        const [fontsBundle, logosBundle] = await Promise.all([
-          loadFontsBundle(),
-          resolvePeriodLogos(slug, period, tenant),
-        ]);
-        const indicatorMeta = buildIndicatorMetaMap(template);
-        const pdfBytes = await generateCatatanAsesorPdf(
-          PDFLib,
-          fontkit,
-          fontsBundle,
-          logosBundle,
-          notesMap,
-          assessment.scores || {},
-          period,
-          assessment.assessorMeta || {},
-          { indicatorMeta, bidi }
-        );
-        const filename = buildPdfFilename("catatan", slug, period?.year_label || period?.label);
+        const { pdfBytes, filename } = await buildCatatanPdf();
         triggerPdfDownload(pdfBytes, filename);
         showToast({ message: `Catatan Asesor PDF berhasil diunduh: ${filename}`, tone: "success" });
       } catch (err) {
@@ -2976,29 +3227,32 @@ function initBrowserPdfModule() {
       }
     });
 
+    btnGabunganPreview?.addEventListener("click", async () => {
+      if (!canExportCombined) return;
+      setBusy(true, "Menyiapkan pratinjau Rekap Rata-Rata Gabungan PDF...");
+      try {
+        const { pdfBytes, filename } = await buildGabunganPdf();
+        openPdfPreviewModal({
+          pdfBytes,
+          filename,
+          title: "Rekap Rata-Rata Gabungan PDF",
+          subtitle: `${completeCount} Asesor Lengkap`,
+          isDraft: false,
+          esc: safeEsc,
+          showToast,
+        });
+      } catch (err) {
+        showToast({ message: err?.message || "Gagal membuat pratinjau Rekap Gabungan PDF.", tone: "error" });
+      } finally {
+        setBusy(false);
+      }
+    });
+
     btnGabungan?.addEventListener("click", async () => {
       if (!canExportCombined) return;
       setBusy(true, "Menyusun Rekap Rata-Rata Gabungan Antar-Asesor PDF...");
       try {
-        const { PDFLib, fontkit, bidi } = ensureVendorLibraries();
-        const [fontsBundle, logosBundle] = await Promise.all([
-          loadFontsBundle(),
-          resolvePeriodLogos(slug, period, tenant),
-        ]);
-        const pdfBytes = await generateRekapGabunganPdf(
-          PDFLib,
-          fontkit,
-          fontsBundle,
-          logosBundle,
-          combined,
-          period,
-          { bidi }
-        );
-        const filename = buildPdfFilename(
-          "rekap_gabungan",
-          slug,
-          period?.year_label || period?.label
-        );
+        const { pdfBytes, filename } = await buildGabunganPdf();
         triggerPdfDownload(pdfBytes, filename);
         showToast({
           message: `Rekap Gabungan PDF berhasil diunduh: ${filename}`,

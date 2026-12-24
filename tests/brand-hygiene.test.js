@@ -129,10 +129,11 @@ describe("Landing workspace slug launcher helpers (public/js/landing.js)", () =>
 });
 
 describe("Portal @PKKM 2026 scoring/notes popovers & wide preview modal CSS invariants", () => {
-  it("declares #score-popover and #note-popover mounts in public/portal.html", () => {
+  it("declares #score-popover, #note-popover, and #pdf-preview-modal mounts in public/portal.html", () => {
     const html = fs.readFileSync(path.join(ROOT, "public", "portal.html"), "utf8");
     expect(html).toContain('id="score-popover"');
     expect(html).toContain('id="note-popover"');
+    expect(html).toContain('id="pdf-preview-modal"');
   });
 
   it("declares compound .modal-card.modal-card-wide and .modal-card.modal-card-preview after .modal-card in portal.css", () => {
@@ -149,7 +150,15 @@ describe("Portal @PKKM 2026 scoring/notes popovers & wide preview modal CSS inva
     expect(css).toContain(".sb-part-group {");
     expect(css).toContain(".sb-unsur-list {");
     expect(css).toContain(".pt-chevron {");
+    expect(css).toContain(".modal-root.preview-modal-root {");
+    expect(css).toContain(".pdf-doc-row {");
     expect(css).toContain("50vw");
     expect(css).toContain("50vh");
+  });
+
+  it("exposes PDF preview actions and modal helper in public/js/pkkm-pdf-export.js", () => {
+    const js = fs.readFileSync(path.join(ROOT, "public", "js", "pkkm-pdf-export.js"), "utf8");
+    expect(js).toContain("btn-pdf-hasil-preview");
+    expect(js).toContain("openPdfPreviewModal");
   });
 });
