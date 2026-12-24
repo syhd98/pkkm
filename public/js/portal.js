@@ -335,6 +335,10 @@ function writeQueue(queue, key = currentQueueKey()) {
   }
 }
 
+function clearPendingQueue(key = currentQueueKey()) {
+  writeQueue(emptyQueue(), key);
+}
+
 function countQueueItems(queue = readQueue()) {
   return (
     (queue.meta ? 1 : 0) +
@@ -513,8 +517,13 @@ async function flushPendingQueue({ forceResume = false } = {}) {
     q.lastError = null;
     writeQueue(q, key);
     showToast({ message: "Antrean perubahan lokal berhasil disinkronkan.", tone: "success" });
-    await loadAssessment();
-    renderAll();
+    if (state.activePeriod?.id === periodId) {
+      await loadAssessment();
+      if (state.user?.role === "admin") {
+        await loadCombinedAssessment();
+      }
+      renderAll();
+    }
   } catch (err) {
     const isNetworkErr = !(err instanceof ApiError);
     q.paused = !isNetworkErr && err.status < 500;
@@ -650,13 +659,26 @@ async function loadAssessment() {
     state.assessment = null;
     return;
   }
-  const params = new URLSearchParams({ periodId: state.activePeriod.id });
-  if (state.user?.role === "admin" && state.targetUserId && state.targetUserId !== state.user.id) {
-    params.set("target", state.targetUserId);
+  const requestedPeriodId = state.activePeriod.id;
+  const requestedTargetId = state.targetUserId;
+  const params = new URLSearchParams({ periodId: requestedPeriodId });
+  if (state.user?.role === "admin" && requestedTargetId && requestedTargetId !== state.user.id) {
+    params.set("target", requestedTargetId);
   }
   const data = await apiFetch(`/api/m/${encodeURIComponent(SLUG)}/assessment?${params.toString()}`);
+  if (state.activePeriod?.id !== requestedPeriodId || state.targetUserId !== requestedTargetId) {
+    return;
+  }
+  state.subscriptionExpired = Boolean(data.subscriptionExpired);
+  if (data.period && data.period.id === state.activePeriod.id) {
+    state.activePeriod = data.period;
+    const idx = state.periods.findIndex((p) => p.id === data.period.id);
+    if (idx !== -1) {
+      state.periods[idx] = data.period;
+    }
+  }
   state.assessment =
-    !state.targetUserId || state.targetUserId === state.user.id
+    !requestedTargetId || requestedTargetId === state.user.id
       ? applyQueueOverlay(data)
       : data;
 }
@@ -666,11 +688,15 @@ async function loadCombinedAssessment() {
     state.combined = null;
     return;
   }
+  const requestedPeriodId = state.activePeriod.id;
   try {
-    state.combined = await apiFetch(
-      `/api/m/${encodeURIComponent(SLUG)}/assessment/combined?periodId=${encodeURIComponent(state.activePeriod.id)}`
+    const data = await apiFetch(
+      `/api/m/${encodeURIComponent(SLUG)}/assessment/combined?periodId=${encodeURIComponent(requestedPeriodId)}`
     );
+    if (state.activePeriod?.id !== requestedPeriodId) return;
+    state.combined = data;
   } catch {
+    if (state.activePeriod?.id !== requestedPeriodId) return;
     state.combined = null;
   }
 }
@@ -1593,18 +1619,23 @@ function openImportModal() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
+      const importPeriodId = state.activePeriod.id;
+      const importQueueKey = currentQueueKey();
       const res = await apiFetch(`/api/m/${encodeURIComponent(SLUG)}/assessment/import`, {
         method: "POST",
-        json: { periodId: state.activePeriod.id, payload: parsed },
+        json: { periodId: importPeriodId, payload: parsed },
       });
+      clearPendingQueue(importQueueKey);
       closeModal();
       showToast({
         message: `Impor berhasil: ${res.importedScores} skor & ${res.importedNotes} catatan.`,
         tone: "success",
       });
-      await loadAssessment();
-      if (state.user?.role === "admin") await loadCombinedAssessment();
-      renderAll();
+      if (state.activePeriod?.id === importPeriodId) {
+        await loadAssessment();
+        if (state.user?.role === "admin") await loadCombinedAssessment();
+        renderAll();
+      }
     } catch (err) {
       if (errBox) {
         errBox.textContent = err.message || "Berkas JSON tidak valid atau ditolak server.";
