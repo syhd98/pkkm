@@ -522,6 +522,7 @@ function initBrowserModule() {
     }
     delete el.dataset.locked;
     el.innerHTML = "";
+    el.classList.remove("preview-modal-root");
     el.classList.add("hidden");
     if (activeModalId === modalId) {
       activeModalId = null;
@@ -544,6 +545,7 @@ function initBrowserModule() {
       if (el && uploadLock.canCloseModal(id, el) && !el.classList.contains("hidden")) {
         delete el.dataset.locked;
         el.innerHTML = "";
+        el.classList.remove("preview-modal-root");
         el.classList.add("hidden");
       }
     });
@@ -843,19 +845,19 @@ function initBrowserModule() {
       return;
     }
 
-    openModalEl(
+    const modalEl = openModalEl(
       "evidence-preview-modal",
       `
-        <div class="modal-card modal-card-wide">
-          <div class="modal-header">
+        <div class="modal-card modal-card-wide modal-card-preview">
+          <div class="preview-modal-header">
             <div class="preview-header-info">
               <h2 class="modal-title">${esc(evidence.display_name)}</h2>
               <div class="field-hint">${esc(evidence.original_filename || "")} &bull; ${esc(evidence.ext || "FILE")} &bull; ${esc(formatFileSize(evidence.file_size_bytes))}</div>
             </div>
             <div class="preview-header-actions">
-              <a class="btn btn-secondary btn-sm" href="${esc(viewUrl)}" target="_blank" rel="noopener noreferrer">Buka Tab Baru</a>
-              <a class="btn btn-primary btn-sm" href="${esc(downloadUrl)}" target="_blank" rel="noopener noreferrer">Unduh</a>
-              <button type="button" class="modal-close-btn" data-ev-modal-close aria-label="Tutup">&times;</button>
+              <a class="preview-header-btn" href="${esc(viewUrl)}" target="_blank" rel="noopener noreferrer">Buka Tab Baru</a>
+              <a class="preview-header-btn preview-btn-download" href="${esc(downloadUrl)}" target="_blank" rel="noopener noreferrer">Unduh</a>
+              <button type="button" class="preview-header-btn preview-btn-close" data-ev-modal-close aria-label="Tutup">&times; Tutup</button>
             </div>
           </div>
           <div class="preview-frame-wrap">
@@ -867,8 +869,10 @@ function initBrowserModule() {
             ></iframe>
           </div>
         </div>
-      `
+      `,
+      `Pratinjau ${evidence.display_name}`
     );
+    modalEl?.classList.add("preview-modal-root");
   }
 
   function openUploadModal(ctx) {

@@ -127,3 +127,24 @@ describe("Landing workspace slug launcher helpers (public/js/landing.js)", () =>
     expect(buildWorkspaceUrl("")).toBeNull();
   });
 });
+
+describe("Portal @PKKM 2026 scoring/notes popovers & wide preview modal CSS invariants", () => {
+  it("declares #score-popover and #note-popover mounts in public/portal.html", () => {
+    const html = fs.readFileSync(path.join(ROOT, "public", "portal.html"), "utf8");
+    expect(html).toContain('id="score-popover"');
+    expect(html).toContain('id="note-popover"');
+  });
+
+  it("declares compound .modal-card.modal-card-wide and .modal-card.modal-card-preview after .modal-card in portal.css", () => {
+    const css = fs.readFileSync(path.join(ROOT, "public", "css", "portal.css"), "utf8");
+    const baseIdx = css.indexOf("\n.modal-card {");
+    const wideIdx = css.indexOf(".modal-card.modal-card-wide {");
+    const previewIdx = css.indexOf(".modal-card.modal-card-preview {");
+    expect(baseIdx).toBeGreaterThan(-1);
+    expect(wideIdx).toBeGreaterThan(baseIdx);
+    expect(previewIdx).toBeGreaterThan(baseIdx);
+    expect(css).toContain(".ind-note-box {");
+    expect(css).toContain(".score-chip.sc-4 {");
+    expect(css).toContain(".score-chip.sc-1 {");
+  });
+});

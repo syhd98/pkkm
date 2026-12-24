@@ -110,8 +110,13 @@ const els = {
   viewRoot: document.getElementById("view-root"),
   portalFooter: document.getElementById("portal-footer"),
   modalRoot: document.getElementById("modal-root"),
+  scorePopover: document.getElementById("score-popover"),
+  notePopover: document.getElementById("note-popover"),
   toastRoot: document.getElementById("toast-root"),
 };
+
+let activeScoreCode = null;
+let activeNoteCode = null;
 
 // ---------------- API & Errors ----------------
 class ApiError extends Error {
@@ -619,6 +624,7 @@ function navigateTo(nextView, nextPartId = null) {
     window.location.hash = "#settings";
   }
 
+  closeAllPopovers();
   closeMobileSidebar();
   if (leavingPart) {
     maybeNotifyLeavingPart(prevPartId);
@@ -1399,28 +1405,41 @@ function renderPartView() {
                           </div>
                           <p class="indicator-text">${esc(ind.text)}</p>
                           <p class="indicator-expected"><strong>Bukti diharapkan:</strong> ${esc(ind.expected || "-")}</p>
+                          ${
+                            isAuth && noteText
+                              ? isReadOnly
+                                ? `<div class="ind-note-box is-readonly">
+                                     <div class="ind-note-head"><span>Catatan Asesor</span></div>
+                                     <div class="ind-note-body">${esc(noteText)}</div>
+                                   </div>`
+                                : `<div class="ind-note-box" data-note-open="${esc(ind.code)}" role="button" tabindex="0" title="Klik untuk mengubah catatan asesor">
+                                     <div class="ind-note-head"><span>Catatan Asesor</span><span class="ind-note-edit">Edit</span></div>
+                                     <div class="ind-note-body">${esc(noteText)}</div>
+                                   </div>`
+                              : ""
+                          }
                         </div>
                         ${
                           isAuth
-                            ? `<div class="indicator-controls">
-                                 <div class="score-btn-group" role="group" aria-label="Skor indikator ${esc(ind.code)}">
-                                   ${[1, 2, 3, 4]
-                                     .map(
-                                       (n) => `<button
-                                         type="button"
-                                         class="score-btn ${val === n ? "selected" : ""}"
-                                         data-score-code="${esc(ind.code)}"
-                                         data-score-val="${n}"
-                                         aria-pressed="${val === n ? "true" : "false"}"
-                                         ${isReadOnly ? "disabled" : ""}
-                                       >${n}</button>`
-                                     )
-                                     .join("")}
-                                 </div>
-                                 <button type="button" class="note-btn ${noteText ? "has-note" : ""}" data-note-code="${esc(ind.code)}">
-                                   ${noteText ? "Catatan tersimpan" : "+ Catatan"}
-                                 </button>
-                               </div>`
+                            ? isReadOnly
+                              ? `<div class="indicator-controls">
+                                   ${
+                                     isScored
+                                       ? `<span class="score-chip sc-${val} is-readonly" title="Nilai oleh Asesor"><span class="sc-label">Nilai</span><span class="sc-val">${val}</span></span>`
+                                       : `<span class="score-chip sc-empty is-readonly" title="Belum dinilai"><span class="sc-label">Nilai</span><span class="sc-val">&minus;</span></span>`
+                                   }
+                                 </div>`
+                              : `<div class="indicator-controls">
+                                   <div class="indicator-action-stack">
+                                     <button type="button" class="rev-btn ${isScored ? "checked" : ""}" data-score-open="${esc(ind.code)}" title="Pilih nilai indikator 1–4">${isScored ? "&#10003; Dinilai" : "Beri Penilaian"}</button>
+                                     <button type="button" class="note-btn ${noteText ? "has-note" : ""}" data-note-open="${esc(ind.code)}" title="${noteText ? "Lihat / ubah catatan asesor" : "Tambah catatan untuk poin ini"}">${noteText ? "&#9998; Catatan &#10003;" : "Catatan"}</button>
+                                   </div>
+                                   ${
+                                     isScored
+                                       ? `<button type="button" class="score-chip sc-${val}" data-score-open="${esc(ind.code)}" title="Klik untuk ubah nilai"><span class="sc-label">Nilai</span><span class="sc-val">${val}</span></button>`
+                                       : ""
+                                   }
+                                 </div>`
                             : ""
                         }
                       </div>
@@ -1476,24 +1495,42 @@ function renderPartView() {
 
   els.viewRoot.querySelector("#btn-toolbar-import")?.addEventListener("click", openImportModal);
 
-  // Bind score buttons
-  els.viewRoot.querySelectorAll("[data-score-code]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
+  // Bind @PKKM 2026 floating score popover triggers
+  els.viewRoot.querySelectorAll("[data-score-open]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
       if (isReadOnly) return;
-      const code = btn.getAttribute("data-score-code");
-      const rawVal = Number(btn.getAttribute("data-score-val"));
-      const currentVal = state.assessment?.scores?.[code];
-      const nextScore = currentVal === rawVal ? null : rawVal;
-      await setIndicatorScore(code, nextScore);
+      const code = btn.getAttribute("data-score-open");
+      if (activeScoreCode === code && els.scorePopover && !els.scorePopover.classList.contains("hidden")) {
+        closeScorePopover();
+        return;
+      }
+      openScorePopover(code, btn);
     });
   });
 
-  // Bind note buttons
-  els.viewRoot.querySelectorAll("[data-note-code]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const code = btn.getAttribute("data-note-code");
-      openNoteModal(code, isReadOnly);
+  // Bind @PKKM 2026 floating note popover triggers (button & inline .ind-note-box)
+  els.viewRoot.querySelectorAll("[data-note-open]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (isReadOnly) return;
+      const code = el.getAttribute("data-note-open");
+      if (activeNoteCode === code && els.notePopover && !els.notePopover.classList.contains("hidden")) {
+        closeNotePopover();
+        return;
+      }
+      openNotePopover(code, el);
     });
+    if (el.tagName !== "BUTTON") {
+      el.addEventListener("keydown", (e) => {
+        if (isReadOnly) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          const code = el.getAttribute("data-note-open");
+          openNotePopover(code, el);
+        }
+      });
+    }
   });
 
   // Plug in Stage 2 evidence renderer hook if registered
@@ -1557,62 +1594,192 @@ async function setIndicatorScore(code, nextScore) {
   }
 }
 
-function openNoteModal(code, readOnly) {
-  const existing = state.assessment?.notes?.[code] || "";
-  openModal({
-    title: `Catatan Asesor — ${code}`,
-    bodyHtml: `
-      <form id="note-modal-form">
-        <div class="field">
-          <label for="note-textarea">Catatan / Temuan (maks. 4000 karakter)</label>
-          <textarea id="note-textarea" class="textarea" maxlength="4000" ${readOnly ? "readonly" : ""}>${esc(existing)}</textarea>
-          <div class="field-hint" id="note-char-count">${existing.length}/4000 karakter</div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-modal-close>Tutup</button>
-          ${
-            readOnly
-              ? ""
-              : `<button type="button" class="btn btn-danger-outline" id="btn-clear-note">Hapus Catatan</button>
-                 <button type="submit" class="btn btn-primary">Simpan Catatan</button>`
-          }
-        </div>
-      </form>
-    `,
-    hideFooter: true,
-  });
+function positionPopover(popoverEl, anchorEl) {
+  if (!popoverEl) return;
+  const vw = window.innerWidth || 1024;
+  const vh = window.innerHeight || 768;
+  const pad = 10;
 
-  const textarea = document.querySelector("#note-textarea");
-  const counter = document.querySelector("#note-char-count");
+  // Center cleanly on narrow mobile screens
+  if (vw <= 520 || !anchorEl) {
+    popoverEl.style.left = `${Math.max(pad, Math.round((vw - popoverEl.offsetWidth) / 2))}px`;
+    popoverEl.style.top = `${Math.max(pad, Math.round((vh - popoverEl.offsetHeight) / 2))}px`;
+    return;
+  }
+
+  const rect = anchorEl.getBoundingClientRect();
+  const pw = popoverEl.offsetWidth;
+  const ph = popoverEl.offsetHeight;
+
+  let left = rect.left;
+  if (left + pw > vw - pad) {
+    left = rect.right - pw;
+  }
+  left = Math.max(pad, Math.min(left, vw - pw - pad));
+
+  let top = rect.bottom + 6;
+  if (top + ph > vh - pad) {
+    top = rect.top - ph - 6;
+  }
+  top = Math.max(pad, Math.min(top, vh - ph - pad));
+
+  popoverEl.style.left = `${Math.round(left)}px`;
+  popoverEl.style.top = `${Math.round(top)}px`;
+}
+
+function closeScorePopover() {
+  activeScoreCode = null;
+  if (els.scorePopover) {
+    els.scorePopover.classList.add("hidden");
+    els.scorePopover.innerHTML = "";
+  }
+}
+
+function closeNotePopover() {
+  activeNoteCode = null;
+  if (els.notePopover) {
+    els.notePopover.classList.add("hidden");
+    els.notePopover.innerHTML = "";
+  }
+}
+
+function closeAllPopovers() {
+  closeScorePopover();
+  closeNotePopover();
+}
+
+function openScorePopover(code, anchorEl) {
+  if (!els.scorePopover || !state.assessment || !state.activePeriod) return;
+  closeNotePopover();
+  activeScoreCode = code;
+
+  const currentVal = Number(state.assessment.scores?.[code]) || 0;
+  const is4Year = state.activePeriod.pkkm_mode === "4_tahunan";
+  const modeLabel = is4Year
+    ? "PKKM 4 Tahunan — 108 indikator"
+    : "PKKM Tahunan — 95 indikator";
+  const options = [
+    { val: 1, label: "Kurang" },
+    { val: 2, label: "Cukup" },
+    { val: 3, label: "Baik" },
+    { val: 4, label: "Sangat Baik" },
+  ];
+
+  els.scorePopover.innerHTML = `
+    <div class="score-popover-head">
+      <span id="score-popover-title">Pilih Nilai Indikator ${esc(code)}</span>
+      <button type="button" class="score-popover-close" id="score-popover-close" aria-label="Tutup">&times;</button>
+    </div>
+    <div class="score-cards-grid">
+      ${options
+        .map(
+          (opt) => `<button
+            type="button"
+            class="score-card-btn ${currentVal === opt.val ? "active" : ""}"
+            data-val="${opt.val}"
+            aria-pressed="${currentVal === opt.val ? "true" : "false"}"
+          ><strong>${opt.val}</strong><span>${esc(opt.label)}</span></button>`
+        )
+        .join("")}
+    </div>
+    <div class="score-popover-foot">
+      <span class="score-popover-mode">${esc(modeLabel)}</span>
+      ${
+        currentVal >= 1 && currentVal <= 4
+          ? `<button type="button" id="score-popover-clear" class="score-clear-btn">Hapus Nilai</button>`
+          : ""
+      }
+    </div>
+  `;
+  els.scorePopover.classList.remove("hidden");
+  positionPopover(els.scorePopover, anchorEl);
+
+  els.scorePopover.querySelector("#score-popover-close")?.addEventListener("click", closeScorePopover);
+  els.scorePopover.querySelectorAll(".score-card-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const nextScore = Number(btn.getAttribute("data-val"));
+      closeScorePopover();
+      await setIndicatorScore(code, nextScore);
+    });
+  });
+  els.scorePopover.querySelector("#score-popover-clear")?.addEventListener("click", async () => {
+    closeScorePopover();
+    await setIndicatorScore(code, null);
+  });
+}
+
+async function setIndicatorNote(code, noteVal) {
+  if (!state.assessment || !state.activePeriod) return;
+  const trimmed = typeof noteVal === "string" ? noteVal : "";
+  if (!trimmed.trim()) {
+    delete state.assessment.notes[code];
+  } else {
+    state.assessment.notes[code] = trimmed;
+  }
+  renderPartView();
+  try {
+    const res = await apiFetch(`/api/m/${encodeURIComponent(SLUG)}/assessment/note`, {
+      method: "PUT",
+      json: { periodId: state.activePeriod.id, code, note: trimmed },
+    });
+    if (res.assessorMeta) state.assessment.assessorMeta = res.assessorMeta;
+    showToast({
+      message: trimmed.trim() ? "Catatan indikator tersimpan." : "Catatan indikator dihapus.",
+      tone: "success",
+    });
+  } catch (err) {
+    handleWriteError("note", { code, note: trimmed }, err);
+  }
+}
+
+function openNotePopover(code, anchorEl) {
+  if (!els.notePopover || !state.assessment || !state.activePeriod) return;
+  closeScorePopover();
+  activeNoteCode = code;
+
+  const existing = state.assessment.notes?.[code] || "";
+  els.notePopover.innerHTML = `
+    <div class="note-popover-head">
+      <span id="note-popover-title">Catatan Indikator ${esc(code)}</span>
+      <button type="button" class="score-popover-close" id="note-popover-close" aria-label="Tutup">&times;</button>
+    </div>
+    <textarea id="note-popover-textarea" class="note-textarea" rows="4" maxlength="4000" placeholder="Tulis catatan, temuan, atau rekomendasi untuk pengembangan madrasah...">${esc(existing)}</textarea>
+    <div class="note-popover-meta"><span id="note-popover-count">${existing.length}/4000 karakter</span></div>
+    <div class="note-popover-foot">
+      <button type="button" id="note-popover-delete" class="score-clear-btn">Hapus Catatan</button>
+      <div class="note-popover-actions">
+        <button type="button" id="note-popover-quick-lengkap" class="note-quick-btn" title="Isi cepat catatan 'Lengkap'">Lengkap</button>
+        <button type="button" id="note-popover-save" class="note-save-btn">Simpan</button>
+      </div>
+    </div>
+  `;
+  els.notePopover.classList.remove("hidden");
+  positionPopover(els.notePopover, anchorEl);
+
+  const textarea = els.notePopover.querySelector("#note-popover-textarea");
+  const counter = els.notePopover.querySelector("#note-popover-count");
+  textarea?.focus();
+  if (textarea) {
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  }
   textarea?.addEventListener("input", () => {
     if (counter) counter.textContent = `${textarea.value.length}/4000 karakter`;
   });
 
-  async function saveNote(noteVal) {
-    if (!state.assessment || !state.activePeriod) return;
-    if (!noteVal.trim()) {
-      delete state.assessment.notes[code];
-    } else {
-      state.assessment.notes[code] = noteVal;
-    }
-    closeModal();
-    renderPartView();
-    try {
-      const res = await apiFetch(`/api/m/${encodeURIComponent(SLUG)}/assessment/note`, {
-        method: "PUT",
-        json: { periodId: state.activePeriod.id, code, note: noteVal },
-      });
-      if (res.assessorMeta) state.assessment.assessorMeta = res.assessorMeta;
-      showToast({ message: "Catatan indikator tersimpan.", tone: "success" });
-    } catch (err) {
-      handleWriteError("note", { code, note: noteVal }, err);
-    }
-  }
-
-  document.querySelector("#btn-clear-note")?.addEventListener("click", () => saveNote(""));
-  document.querySelector("#note-modal-form")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    await saveNote(textarea?.value || "");
+  els.notePopover.querySelector("#note-popover-close")?.addEventListener("click", closeNotePopover);
+  els.notePopover.querySelector("#note-popover-delete")?.addEventListener("click", async () => {
+    closeNotePopover();
+    await setIndicatorNote(code, "");
+  });
+  els.notePopover.querySelector("#note-popover-quick-lengkap")?.addEventListener("click", async () => {
+    if (textarea) textarea.value = "Lengkap";
+    closeNotePopover();
+    await setIndicatorNote(code, "Lengkap");
+  });
+  els.notePopover.querySelector("#note-popover-save")?.addEventListener("click", async () => {
+    const val = textarea?.value || "";
+    closeNotePopover();
+    await setIndicatorNote(code, val);
   });
 }
 
@@ -1988,6 +2155,7 @@ els.sidebarToggle?.addEventListener("click", () => {
 els.sidebarBackdrop?.addEventListener("click", closeMobileSidebar);
 
 els.periodSwitcher?.addEventListener("change", async (e) => {
+  closeAllPopovers();
   const id = e.target.value;
   const chosen = state.periods.find((p) => p.id === id);
   if (!chosen) return;
@@ -2027,9 +2195,38 @@ window.addEventListener("online", () => {
   if (state.authenticated) flushPendingQueue({ forceResume: false });
 });
 
+document.addEventListener("click", (e) => {
+  if (
+    activeScoreCode &&
+    els.scorePopover &&
+    !els.scorePopover.classList.contains("hidden") &&
+    !els.scorePopover.contains(e.target) &&
+    !e.target.closest?.("[data-score-open]")
+  ) {
+    closeScorePopover();
+  }
+  if (
+    activeNoteCode &&
+    els.notePopover &&
+    !els.notePopover.classList.contains("hidden") &&
+    !els.notePopover.contains(e.target) &&
+    !e.target.closest?.("[data-note-open]")
+  ) {
+    closeNotePopover();
+  }
+});
+
+window.addEventListener("resize", closeAllPopovers);
+
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && els.modalRoot && !els.modalRoot.classList.contains("hidden")) {
-    closeModal();
+  if (e.key === "Escape") {
+    if (activeScoreCode || activeNoteCode) {
+      closeAllPopovers();
+      return;
+    }
+    if (els.modalRoot && !els.modalRoot.classList.contains("hidden")) {
+      closeModal();
+    }
   }
 });
 
