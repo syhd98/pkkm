@@ -3,8 +3,8 @@
  * Web Crypto PBKDF2-HMAC-SHA256 (100,000 iterations, matching Cloudflare Workers).
  *
  * Password hash encoding (shared with src/lib/auth.js):
- *   - password_salt: base64-encoded 16-byte random salt
- *   - password_hash: base64-encoded 32-byte (256-bit) derived key
+ *   - password_salt: lowercase hex-encoded 16-byte random salt (32 hex chars)
+ *   - password_hash: lowercase hex-encoded 32-byte (256-bit) derived key (64 hex chars)
  *
  * Usage:
  *   node scripts/seed-superadmin.mjs --username admin --name "Super Admin" --password "minimum-12-chars"
@@ -40,8 +40,8 @@ function sqlString(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
 }
 
-function bytesToBase64(bytes) {
-  return Buffer.from(bytes).toString("base64");
+function bytesToHex(bytes) {
+  return Buffer.from(bytes).toString("hex");
 }
 
 async function hashPassword(password) {
@@ -65,8 +65,8 @@ async function hashPassword(password) {
     256
   );
   return {
-    salt: bytesToBase64(saltBytes),
-    hash: bytesToBase64(new Uint8Array(derivedBits)),
+    salt: bytesToHex(saltBytes),
+    hash: bytesToHex(new Uint8Array(derivedBits)),
   };
 }
 
@@ -94,7 +94,7 @@ async function main() {
   const now = new Date().toISOString();
   const { salt, hash } = await hashPassword(password);
 
-  const sql = `-- Super Admin seed (PBKDF2-HMAC-SHA256, ${PBKDF2_ITERATIONS} iterations, base64 salt/hash)
+  const sql = `-- Super Admin seed (PBKDF2-HMAC-SHA256, ${PBKDF2_ITERATIONS} iterations, lowercase hex salt/hash)
 -- Apply locally:  npx wrangler d1 execute pkkm-saas-db --local --command "<single-line SQL>"
 -- Apply remotely: npx wrangler d1 execute pkkm-saas-db --remote --file=<saved.sql>
 -- Parameterized SQL template:
