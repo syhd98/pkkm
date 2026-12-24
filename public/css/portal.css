@@ -1063,6 +1063,29 @@ body {
   flex-wrap: wrap;
 }
 
+.indicator-card.is-evidence-collapsed .indicator-top {
+  cursor: pointer;
+  border-radius: 8px;
+  margin: -4px;
+  padding: 4px;
+  transition: background 0.14s ease;
+}
+
+.indicator-card.is-evidence-collapsed .indicator-top:hover {
+  background: var(--emerald-50);
+}
+
+.ind-expand-hint {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--emerald-700);
+  background: var(--emerald-50);
+  border: 1px solid #bbf7d0;
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+
 .indicator-info {
   flex: 1 1 320px;
   min-width: 0;

@@ -154,6 +154,7 @@ describe("Portal @PKKM 2026 scoring/notes popovers & wide preview modal CSS inva
     expect(css).toContain(".pdf-doc-row {");
     expect(css).toContain(".workspace-grid.sidebar-collapsed {");
     expect(css).toContain(".workspace-grid.sidebar-collapsed .sidebar {");
+    expect(css).toContain(".indicator-card.is-evidence-collapsed .indicator-top {");
     expect(css).not.toMatch(/\.sidebar-toggle\s*\{\s*display\s*:\s*none\s*;/);
     expect(css).toContain("50vw");
     expect(css).toContain("50vh");
@@ -163,5 +164,11 @@ describe("Portal @PKKM 2026 scoring/notes popovers & wide preview modal CSS inva
     const js = fs.readFileSync(path.join(ROOT, "public", "js", "pkkm-pdf-export.js"), "utf8");
     expect(js).toContain("btn-pdf-hasil-preview");
     expect(js).toContain("openPdfPreviewModal");
+  });
+
+  it("supports expanding indicator evidence slots via collapsed card header click in public/js/portal.js", () => {
+    const js = fs.readFileSync(path.join(ROOT, "public", "js", "portal.js"), "utf8");
+    expect(js).toContain("expandedIndicators");
+    expect(js).toContain("data-ind-header");
   });
 });

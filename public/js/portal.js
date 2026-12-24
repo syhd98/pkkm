@@ -80,6 +80,7 @@ const state = {
   searchQuery: "",
   filterUnscored: false,
   expandedAll: true,
+  expandedIndicators: new Set(),
   flushingQueue: false,
 };
 
@@ -1449,6 +1450,65 @@ function renderMain() {
   renderPartView();
 }
 
+function isIndicatorEvidenceVisible(code) {
+  return state.expandedAll || state.expandedIndicators.has(code);
+}
+
+function renderEvidenceListMarkup(ind) {
+  return `<div class="evidence-list">
+    ${(ind.evidences || [])
+      .map(
+        (slot) => `
+      <div class="slot-row">
+        <div class="slot-row-head">
+          <div class="slot-label-wrap">
+            <span class="slot-num ${slot.isExtra ? "extra" : ""}">${esc(slot.num)}</span>
+            <span class="slot-label">${esc(slot.label)}</span>
+          </div>
+          <div class="slot-head-actions" data-slot-actions="${esc(ind.code)}::${esc(slot.key)}"></div>
+        </div>
+        <div class="slot-hook-area" data-slot-hook="${esc(ind.code)}::${esc(slot.key)}">
+          <span class="slot-placeholder">Manajemen berkas Drive</span>
+        </div>
+      </div>`
+      )
+      .join("")}
+  </div>`;
+}
+
+function mountEvidenceSlots(rootEl, indicators, isReadOnly) {
+  if (typeof hooks.evidenceRenderer !== "function" || !rootEl) return;
+  const indMap = new Map();
+  for (const ind of indicators) {
+    for (const slot of ind.evidences || []) {
+      indMap.set(`${ind.code}::${slot.key}`, { indicator: ind, slot });
+    }
+  }
+  rootEl.querySelectorAll("[data-slot-hook]").forEach((slotEl) => {
+    const key = slotEl.getAttribute("data-slot-hook");
+    const entry = indMap.get(key);
+    if (entry) {
+      const actionsEl = slotEl.parentElement?.querySelector("[data-slot-actions]") || null;
+      slotEl.innerHTML = "";
+      hooks.evidenceRenderer(slotEl, {
+        slug: SLUG,
+        actionsEl,
+        tenant: state.tenant,
+        period: state.activePeriod,
+        user: state.user,
+        indicator: entry.indicator,
+        slot: entry.slot,
+        isAdmin: state.authenticated && state.user?.role === "admin",
+        readOnly: isReadOnly,
+        subscriptionExpired: state.subscriptionExpired,
+        esc,
+        apiFetch,
+        showToast,
+      });
+    }
+  });
+}
+
 function renderPartView() {
   const part =
     visibleParts().find((p) => p.id === state.activePartId) || visibleParts()[0];
@@ -1553,13 +1613,19 @@ function renderPartView() {
                   const val = scores[ind.code];
                   const isScored = Number.isInteger(val) && val >= 1 && val <= 4;
                   const noteText = notes[ind.code] || "";
+                  const showEvidence = isIndicatorEvidenceVisible(ind.code);
                   return `
-                    <article class="indicator-card ${isAuth ? (isScored ? "is-scored" : "is-unscored") : ""}" data-ind-code="${esc(ind.code)}">
-                      <div class="indicator-top">
+                    <article class="indicator-card ${isAuth ? (isScored ? "is-scored" : "is-unscored") : ""} ${showEvidence ? "" : "is-evidence-collapsed"}" data-ind-code="${esc(ind.code)}">
+                      <div class="indicator-top" data-ind-header="${esc(ind.code)}">
                         <div class="indicator-info">
                           <div class="indicator-meta">
                             <span class="code-badge">${esc(ind.code)}</span>
                             <span class="indicator-tag">${esc(ind.tag)}</span>
+                            ${
+                              !showEvidence
+                                ? `<span class="ind-expand-hint">Klik untuk lihat slot bukti (${(ind.evidences || []).length})</span>`
+                                : ""
+                            }
                           </div>
                           <p class="indicator-text">${esc(ind.text)}</p>
                           <p class="indicator-expected"><strong>Bukti diharapkan:</strong> ${esc(ind.expected || "-")}</p>
@@ -1601,29 +1667,7 @@ function renderPartView() {
                             : ""
                         }
                       </div>
-                      ${
-                        state.expandedAll
-                          ? `<div class="evidence-list">
-                               ${(ind.evidences || [])
-                                 .map(
-                                   (slot) => `
-                                 <div class="slot-row">
-                                   <div class="slot-row-head">
-                                     <div class="slot-label-wrap">
-                                       <span class="slot-num ${slot.isExtra ? "extra" : ""}">${esc(slot.num)}</span>
-                                       <span class="slot-label">${esc(slot.label)}</span>
-                                     </div>
-                                     <div class="slot-head-actions" data-slot-actions="${esc(ind.code)}::${esc(slot.key)}"></div>
-                                   </div>
-                                   <div class="slot-hook-area" data-slot-hook="${esc(ind.code)}::${esc(slot.key)}">
-                                     <span class="slot-placeholder">Manajemen berkas Drive</span>
-                                   </div>
-                                 </div>`
-                                 )
-                                 .join("")}
-                             </div>`
-                          : ""
-                      }
+                      ${showEvidence ? renderEvidenceListMarkup(ind) : ""}
                     </article>
                   `;
                 })
@@ -1649,7 +1693,46 @@ function renderPartView() {
 
   els.viewRoot.querySelector("#btn-toggle-evidence")?.addEventListener("click", () => {
     state.expandedAll = !state.expandedAll;
+    state.expandedIndicators.clear();
     renderPartView();
+  });
+
+  const indicatorByCode = new Map();
+  for (const grp of filteredGroups) {
+    for (const ind of grp.indicators) {
+      indicatorByCode.set(ind.code, ind);
+    }
+  }
+
+  els.viewRoot.querySelectorAll("[data-ind-header]").forEach((headerEl) => {
+    headerEl.addEventListener("click", (e) => {
+      if (
+        e.target.closest?.(
+          "button, a, input, select, textarea, [data-score-open], [data-note-open], .indicator-controls"
+        )
+      ) {
+        return;
+      }
+      if (window.getSelection && String(window.getSelection()).trim().length > 0) {
+        return;
+      }
+      const code = headerEl.getAttribute("data-ind-header");
+      if (!code || isIndicatorEvidenceVisible(code)) return;
+      const ind = indicatorByCode.get(code);
+      if (!ind) return;
+      state.expandedIndicators.add(code);
+      const cardEl = headerEl.closest(".indicator-card");
+      if (!cardEl) {
+        renderPartView();
+        return;
+      }
+      cardEl.classList.remove("is-evidence-collapsed");
+      headerEl.querySelector(".ind-expand-hint")?.remove();
+      if (!cardEl.querySelector(".evidence-list")) {
+        cardEl.insertAdjacentHTML("beforeend", renderEvidenceListMarkup(ind));
+        mountEvidenceSlots(cardEl, [ind], isReadOnly);
+      }
+    });
   });
 
   els.viewRoot.querySelector("#btn-toolbar-export")?.addEventListener("click", () => {
@@ -1698,39 +1781,8 @@ function renderPartView() {
   });
 
   // Plug in Stage 2 evidence renderer hook if registered
-  if (typeof hooks.evidenceRenderer === "function" && state.expandedAll) {
-    const indMap = new Map();
-    for (const grp of filteredGroups) {
-      for (const ind of grp.indicators) {
-        for (const slot of ind.evidences || []) {
-          indMap.set(`${ind.code}::${slot.key}`, { indicator: ind, slot });
-        }
-      }
-    }
-    els.viewRoot.querySelectorAll("[data-slot-hook]").forEach((slotEl) => {
-      const key = slotEl.getAttribute("data-slot-hook");
-      const entry = indMap.get(key);
-      if (entry) {
-        const actionsEl = slotEl.parentElement?.querySelector("[data-slot-actions]") || null;
-        slotEl.innerHTML = "";
-        hooks.evidenceRenderer(slotEl, {
-          slug: SLUG,
-          actionsEl,
-          tenant: state.tenant,
-          period: state.activePeriod,
-          user: state.user,
-          indicator: entry.indicator,
-          slot: entry.slot,
-          isAdmin: state.authenticated && state.user?.role === "admin",
-          readOnly: isReadOnly,
-          subscriptionExpired: state.subscriptionExpired,
-          esc,
-          apiFetch,
-          showToast,
-        });
-      }
-    });
-  }
+  const allFilteredIndicators = filteredGroups.flatMap((grp) => grp.indicators);
+  mountEvidenceSlots(els.viewRoot, allFilteredIndicators, isReadOnly);
 }
 
 async function setIndicatorScore(code, nextScore) {
@@ -2334,6 +2386,7 @@ els.periodSwitcher?.addEventListener("change", async (e) => {
   if (!chosen) return;
   state.activePeriod = chosen;
   state.targetUserId = "";
+  state.expandedIndicators.clear();
   const parts = visibleParts();
   if (!parts.some((p) => p.id === state.activePartId)) {
     state.activePartId = parts[0]?.id || "1";
