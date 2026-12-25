@@ -22,6 +22,7 @@ import {
   checkLoginAllowed,
   recordLoginFailure,
   clearLoginFailures,
+  checkAndConsumeActionLimit,
 } from "../src/lib/rateLimit.js";
 import {
   SECURITY_HEADERS,
@@ -358,6 +359,21 @@ describe("rateLimit.js", () => {
     );
     expect(afterWindow).toEqual({ allowed: true, retryAfterSec: 0, delayMs: 0 });
   });
+
+  it("enforces checkAndConsumeActionLimit up to maxAttempts within windowMs and resets after lock expiry", async () => {
+    const baseMs = 1_700_000_000_000;
+    const opts = { maxAttempts: 3, windowMs: 60_000, lockMs: 30_000 };
+    expect((await checkAndConsumeActionLimit(env.DB, "act:test:t1", opts, baseMs)).allowed).toBe(true);
+    expect((await checkAndConsumeActionLimit(env.DB, "act:test:t1", opts, baseMs + 1000)).allowed).toBe(true);
+    expect((await checkAndConsumeActionLimit(env.DB, "act:test:t1", opts, baseMs + 2000)).allowed).toBe(true);
+
+    const blocked = await checkAndConsumeActionLimit(env.DB, "act:test:t1", opts, baseMs + 3000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSec).toBeGreaterThanOrEqual(28);
+
+    const afterReset = await checkAndConsumeActionLimit(env.DB, "act:test:t1", opts, baseMs + 65_000);
+    expect(afterReset.allowed).toBe(true);
+  });
 });
 
 describe("http.js", () => {
@@ -368,6 +384,10 @@ describe("http.js", () => {
     expect(SECURITY_HEADERS["X-Content-Type-Options"]).toBe("nosniff");
     expect(SECURITY_HEADERS["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
     expect(SECURITY_HEADERS["X-Frame-Options"]).toBe("SAMEORIGIN");
+    expect(SECURITY_HEADERS["Strict-Transport-Security"]).toBe("max-age=31536000; includeSubDomains");
+    expect(SECURITY_HEADERS["Permissions-Policy"]).toBe(
+      "camera=(), microphone=(), geolocation=(), payment=()"
+    );
 
     const htmlRes = htmlResponse("<h1>OK</h1>", 200);
     expect(htmlRes.status).toBe(200);
@@ -391,8 +411,12 @@ describe("http.js", () => {
     expect(res.status).toBe(201);
     expect(res.headers.get("Content-Type")).toContain("application/json");
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("X-Test")).toBe("1");
     expect(await res.json()).toEqual({ ok: true });
+
+    const customCacheRes = jsonResponse({ ok: true }, 200, { "Cache-Control": "private, max-age=5" });
+    expect(customCacheRes.headers.get("Cache-Control")).toBe("private, max-age=5");
 
     const validReq = new Request("https://example.com/api", {
       method: "POST",

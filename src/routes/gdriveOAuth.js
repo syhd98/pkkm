@@ -1,6 +1,7 @@
 import { OAUTH_NONCE_COOKIE, buildCookie, clearCookie, parseCookies } from "../lib/auth.js";
 import { bytesToHex, encryptSecret, timingSafeEqualBytes } from "../lib/crypto.js";
 import { isValidSlug, jsonResponse } from "../lib/http.js";
+import { checkAndConsumeActionLimit } from "../lib/rateLimit.js";
 import {
   RepoError,
   getTenantById,
@@ -149,6 +150,22 @@ export async function handleGDriveOAuthStart(request, env, slug) {
   const tenant = await resolveTenant(request, env, slug);
   const user = await requireTenantAdmin(request, env, tenant);
   requireActiveSubscription(tenant);
+  const rate = await checkAndConsumeActionLimit(
+    env.DB,
+    `act:gdrive_oauth:${tenant.id}`,
+    { maxAttempts: 15, windowMs: 60_000, lockMs: 60_000 }
+  );
+  if (!rate.allowed) {
+    return jsonResponse(
+      {
+        error: "RATE_LIMITED",
+        message: "Terlalu banyak permintaan otorisasi Google Drive. Coba lagi sebentar.",
+        retryAfterSec: rate.retryAfterSec,
+      },
+      429,
+      { "Retry-After": String(rate.retryAfterSec) }
+    );
+  }
   const { clientId, redirectUri } = resolveOAuthConfig(env, request);
 
   const nonce = bytesToHex(crypto.getRandomValues(new Uint8Array(OAUTH_NONCE_BYTES)));
@@ -428,6 +445,23 @@ export async function handleGDriveDisconnect(request, env, slug) {
 export async function handleGDriveTest(request, env, slug) {
   const tenant = await resolveTenant(request, env, slug);
   await requireTenantAdmin(request, env, tenant);
+  const rate = await checkAndConsumeActionLimit(
+    env.DB,
+    `act:gdrive_test:${tenant.id}`,
+    { maxAttempts: 10, windowMs: 60_000, lockMs: 60_000 }
+  );
+  if (!rate.allowed) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "RATE_LIMITED",
+        message: "Terlalu banyak uji koneksi Google Drive. Coba lagi sebentar.",
+        retryAfterSec: rate.retryAfterSec,
+      },
+      429,
+      { "Retry-After": String(rate.retryAfterSec) }
+    );
+  }
 
   try {
     const accessToken = await getTenantAccessToken(env.DB, env, tenant);

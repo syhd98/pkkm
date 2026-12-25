@@ -288,7 +288,61 @@ async function routeTenantApi(request, env, slug, segments) {
   return notFound();
 }
 
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function checkCsrfMutationGuard(request, env) {
+  if (!MUTATING_METHODS.has(request.method)) return null;
+
+  const secFetchSite = (request.headers.get("Sec-Fetch-Site") || "").trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
+    return jsonResponse(
+      { error: "CSRF_FORBIDDEN", message: "Permintaan lintas situs ditolak." },
+      403
+    );
+  }
+
+  const rawOrigin = request.headers.get("Origin");
+  if (rawOrigin !== null) {
+    const trimmedOrigin = rawOrigin.trim();
+    const allowedOrigins = new Set([new URL(request.url).origin]);
+    const configuredOrigin =
+      typeof env?.APP_ORIGIN === "string" ? env.APP_ORIGIN.trim() : "";
+    if (configuredOrigin) {
+      try {
+        allowedOrigins.add(new URL(configuredOrigin).origin);
+      } catch {
+        // Ignore malformed APP_ORIGIN here; OAuth config validator handles it explicitly
+      }
+    }
+    if (!trimmedOrigin || trimmedOrigin === "null" || !allowedOrigins.has(trimmedOrigin)) {
+      return jsonResponse(
+        { error: "CSRF_ORIGIN_MISMATCH", message: "Origin permintaan tidak diizinkan." },
+        403
+      );
+    }
+  }
+
+  const baseCt = (request.headers.get("Content-Type") || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (baseCt === "application/x-www-form-urlencoded" || baseCt === "text/plain") {
+    return jsonResponse(
+      {
+        error: "UNSUPPORTED_MEDIA_TYPE",
+        message: "Tipe konten form tidak diizinkan pada endpoint API.",
+      },
+      415
+    );
+  }
+
+  return null;
+}
+
 async function handleApiRequest(request, env, pathname) {
+  const csrfError = checkCsrfMutationGuard(request, env);
+  if (csrfError) return csrfError;
+
   const parts = pathname.split("/").filter(Boolean); // ["api", ...]
   if (parts[1] === "super") {
     return routeSuperApi(request, env, parts.slice(2));

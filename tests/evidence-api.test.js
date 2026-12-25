@@ -780,14 +780,32 @@ describe("Evidence API & scheduled cleanup", () => {
       });
       expect(badSlot.status).toBe(400);
 
-      // Valid init forwards Origin & auto-formats display_name preserving year range
+      // Cross-origin mutation must be blocked by centralized CSRF guard
+      const evilOriginRes = await req(`/api/m/${a.slug}/evidence/init-upload`, {
+        method: "POST",
+        cookie: adminCookie,
+        headers: { Origin: "https://evil.example" },
+        json: {
+          periodId: a.periodId,
+          purpose: "create",
+          indicatorCode: "1.1.1",
+          slotKey: "s1",
+          filename: "ok.pdf",
+          mimeType: "application/pdf",
+          fileSize: 100,
+        },
+      });
+      expect(evilOriginRes.status).toBe(403);
+      expect((await evilOriginRes.json()).error).toBe("CSRF_ORIGIN_MISMATCH");
+
+      // Valid init forwards verified Origin & auto-formats display_name preserving year range
       const { data, initCall } = await initUploadAndRegister(a.slug, adminCookie, drive, {
         periodId: a.periodId,
         purpose: "create",
         filename: "1_SK_Struktur_Organisasi_2026-2030.pdf",
-        origin: "https://portal.madrasah.example",
+        origin: ORIGIN,
       });
-      expect(initCall.origin).toBe("https://portal.madrasah.example");
+      expect(initCall.origin).toBe(ORIGIN);
       expect(data.displayName).toBe("1 SK Struktur Organisasi 2026-2030");
       expect(initCall.body.appProperties).toEqual({
         uploadSessionId: data.uploadSessionId,

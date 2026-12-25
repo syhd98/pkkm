@@ -135,6 +135,9 @@ class ApiError extends Error {
 
 async function apiFetch(path, opts = {}) {
   const headers = new Headers(opts.headers || {});
+  if (!headers.has("X-Requested-With")) {
+    headers.set("X-Requested-With", "PKKM");
+  }
   let body = opts.body;
   if (opts.json !== undefined) {
     headers.set("Content-Type", "application/json");
@@ -346,6 +349,33 @@ function writeQueue(queue, key = currentQueueKey()) {
 
 function clearPendingQueue(key = currentQueueKey()) {
   writeQueue(emptyQueue(), key);
+}
+
+function collectUserPendingQueues(tenantId, userId) {
+  if (!tenantId || !userId) return { keys: [], totalItems: 0 };
+  const prefix = `pkkm_pending:${tenantId}:`;
+  const suffix = `:${userId}`;
+  const keys = [];
+  let totalItems = 0;
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(prefix) && k.endsWith(suffix)) {
+        keys.push(k);
+        totalItems += countQueueItems(readQueue(k));
+      }
+    }
+  } catch {}
+  return { keys, totalItems };
+}
+
+function purgeUserPendingQueues(tenantId, userId) {
+  const { keys } = collectUserPendingQueues(tenantId, userId);
+  for (const k of keys) {
+    try {
+      window.localStorage.removeItem(k);
+    } catch {}
+  }
 }
 
 function countQueueItems(queue = readQueue()) {
@@ -1056,14 +1086,34 @@ function renderTopbar() {
         <button type="button" id="btn-logout" class="btn btn-secondary btn-sm">Keluar</button>
       `;
       els.accountControls.querySelector("#btn-logout")?.addEventListener("click", async () => {
-        try {
-          await apiFetch(`/api/m/${encodeURIComponent(SLUG)}/logout`, { method: "POST" });
-        } catch {
-          // Proceed to refresh state even on logout error
+        const performLogout = async () => {
+          purgeUserPendingQueues(state.tenant?.id, state.user?.id);
+          try {
+            await apiFetch(`/api/m/${encodeURIComponent(SLUG)}/logout`, { method: "POST" });
+          } catch {
+            // Proceed to refresh state even on logout error
+          }
+          state.targetUserId = "";
+          state.view = "part";
+          await refreshData();
+        };
+
+        const { totalItems } = collectUserPendingQueues(state.tenant?.id, state.user?.id);
+        if (totalItems > 0) {
+          openModal({
+            title: "Keluar dengan Perubahan Belum Tersinkron?",
+            bodyHtml: `<p style="margin:0;font-size:14px;line-height:1.5">Terdapat <strong>${totalItems} perubahan skor atau catatan offline</strong> yang belum tersinkron ke server. Jika Anda keluar sekarang, antrean lokal pada perangkat ini akan dihapus. Pilih <strong>Batal</strong> lalu <strong>Ekspor JSON</strong> terlebih dahulu bila sedang offline.</p>`,
+            confirmLabel: "Tetap Keluar & Bersihkan",
+            confirmClass: "btn-danger",
+            onConfirm: async () => {
+              closeModal();
+              await performLogout();
+            },
+          });
+          return;
         }
-        state.targetUserId = "";
-        state.view = "part";
-        await refreshData();
+
+        await performLogout();
       });
     } else {
       els.accountControls.innerHTML = `<button type="button" id="btn-open-login" class="btn btn-primary btn-sm">Masuk</button>`;

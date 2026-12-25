@@ -4,6 +4,8 @@ export const SECURITY_HEADERS = Object.freeze({
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Frame-Options": "SAMEORIGIN",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 });
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/;
@@ -53,6 +55,9 @@ export function jsonResponse(data, status = 200, headers = {}) {
   }
   if (!outHeaders.has("X-Content-Type-Options")) {
     outHeaders.set("X-Content-Type-Options", "nosniff");
+  }
+  if (!outHeaders.has("Cache-Control")) {
+    outHeaders.set("Cache-Control", "no-store");
   }
   return new Response(JSON.stringify(data), { status, headers: outHeaders });
 }

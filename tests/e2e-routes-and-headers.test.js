@@ -44,6 +44,10 @@ function assertSecurityHeaders(res) {
   expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(res.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
   expect(res.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+  expect(res.headers.get("Strict-Transport-Security")).toBe("max-age=31536000; includeSubDomains");
+  expect(res.headers.get("Permissions-Policy")).toBe(
+    "camera=(), microphone=(), geolocation=(), payment=()"
+  );
 }
 
 function fetchManual(path, init = {}) {
@@ -160,5 +164,51 @@ describe("E2E public routes, clean URLs, security headers & OAuth verification p
       const res = await fetchManual(routePath, { method: "POST" });
       expect(res.status).toBe(405);
     }
+  });
+
+  it("enforces centralized CSRF Origin, Sec-Fetch-Site, and form Content-Type guards on mutating /api/* routes", async () => {
+    const evilOrigin = await fetchManual("/api/super/logout", {
+      method: "POST",
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(evilOrigin.status).toBe(403);
+    expect((await evilOrigin.json()).error).toBe("CSRF_ORIGIN_MISMATCH");
+
+    const crossSite = await fetchManual("/api/super/logout", {
+      method: "POST",
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(crossSite.status).toBe(403);
+    expect((await crossSite.json()).error).toBe("CSRF_FORBIDDEN");
+
+    const sameSite = await fetchManual("/api/super/logout", {
+      method: "POST",
+      headers: { "Sec-Fetch-Site": "same-site" },
+    });
+    expect(sameSite.status).toBe(403);
+    expect((await sameSite.json()).error).toBe("CSRF_FORBIDDEN");
+
+    const formUrlEncoded = await fetchManual("/api/super/logout", {
+      method: "POST",
+      headers: { Origin: ORIGIN, "Content-Type": "application/x-www-form-urlencoded" },
+      body: "foo=bar",
+    });
+    expect(formUrlEncoded.status).toBe(415);
+    expect((await formUrlEncoded.json()).error).toBe("UNSUPPORTED_MEDIA_TYPE");
+
+    const textPlain = await fetchManual("/api/super/logout", {
+      method: "POST",
+      headers: { Origin: ORIGIN, "Content-Type": "text/plain; charset=utf-8" },
+      body: "{}",
+    });
+    expect(textPlain.status).toBe(415);
+    expect((await textPlain.json()).error).toBe("UNSUPPORTED_MEDIA_TYPE");
+
+    const sameOriginOk = await fetchManual("/api/super/logout", {
+      method: "POST",
+      headers: { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin" },
+    });
+    expect(sameOriginOk.status).toBe(200);
+    expect(sameOriginOk.headers.get("Cache-Control")).toBe("no-store");
   });
 });

@@ -217,6 +217,23 @@ export async function handleSuperChangePassword(request, env) {
     throw new RepoError("WEAK_PASSWORD", strength.error, 400);
   }
 
+  const ipHash = await getClientIpHash(request);
+  const rate = await checkLoginAllowed(env.DB, ipHash, "super_pw", superAdmin.username);
+  if (!rate.allowed) {
+    return jsonResponse(
+      {
+        error: "RATE_LIMITED",
+        message: "Terlalu banyak percobaan ganti password. Silakan coba lagi nanti.",
+        retryAfterSec: rate.retryAfterSec,
+      },
+      429,
+      { "Retry-After": String(rate.retryAfterSec) }
+    );
+  }
+  if (rate.delayMs > 0) {
+    await sleepMs(rate.delayMs);
+  }
+
   const secretRow = await env.DB.prepare(
     "SELECT password_salt, password_hash, session_version FROM super_admins WHERE id = ?"
   )
@@ -228,8 +245,11 @@ export async function handleSuperChangePassword(request, env) {
 
   const ok = await verifyPassword(currentPassword, secretRow.password_salt, secretRow.password_hash);
   if (!ok) {
+    await recordLoginFailure(env.DB, ipHash, "super_pw", superAdmin.username);
     throw new RepoError("INVALID_CREDENTIALS", "Password saat ini salah.", 401);
   }
+
+  await clearLoginFailures(env.DB, ipHash, "super_pw", superAdmin.username);
 
   const hashed = await hashPassword(newPassword);
   const now = new Date().toISOString();

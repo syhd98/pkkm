@@ -610,7 +610,8 @@ export async function handleInitUpload(request, env, slug) {
   let driveFolderId;
   let uploadUrl;
   const uploadSessionId = crypto.randomUUID();
-  const origin = request.headers.get("Origin") || undefined;
+  const rawOrigin = (request.headers.get("Origin") || "").trim();
+  const origin = rawOrigin ? new URL(rawOrigin).origin : undefined;
 
   try {
     accessToken = await getTenantAccessToken(env.DB, env, tenant);

@@ -489,6 +489,24 @@ export async function handleTenantChangePassword(request, env, slug) {
     throw new RepoError("WEAK_PASSWORD", strength.error, 400);
   }
 
+  const ipHash = await getClientIpHash(request);
+  const pwScope = `tenant_pw:${tenant.id}`;
+  const rate = await checkLoginAllowed(env.DB, ipHash, pwScope, user.username);
+  if (!rate.allowed) {
+    return jsonResponse(
+      {
+        error: "RATE_LIMITED",
+        message: "Terlalu banyak percobaan ganti password. Silakan coba lagi nanti.",
+        retryAfterSec: rate.retryAfterSec,
+      },
+      429,
+      { "Retry-After": String(rate.retryAfterSec) }
+    );
+  }
+  if (rate.delayMs > 0) {
+    await sleepMs(rate.delayMs);
+  }
+
   const secretRow = await env.DB.prepare(
     "SELECT password_salt, password_hash, session_version FROM users WHERE tenant_id = ? AND id = ?"
   )
@@ -500,8 +518,11 @@ export async function handleTenantChangePassword(request, env, slug) {
 
   const ok = await verifyPassword(currentPassword, secretRow.password_salt, secretRow.password_hash);
   if (!ok) {
+    await recordLoginFailure(env.DB, ipHash, pwScope, user.username);
     throw new RepoError("INVALID_CREDENTIALS", "Password saat ini salah.", 401);
   }
+
+  await clearLoginFailures(env.DB, ipHash, pwScope, user.username);
 
   const hashed = await hashPassword(newPassword);
   const now = new Date().toISOString();

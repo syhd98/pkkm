@@ -585,4 +585,29 @@ describe("Task 12: Full Super Admin API & Console Page", () => {
     expect(html).toContain('id="sa-change-pw-btn"');
     expect(html).toContain("Ganti Password");
   });
+
+  it("rate limits repeated wrong currentPassword attempts on PUT /api/super/password", async () => {
+    const { cookie } = await seedAndLoginSuper();
+    const headers = { "CF-Connecting-IP": "198.51.100.42" };
+
+    for (let i = 0; i < 10; i += 1) {
+      const res = await req("/api/super/password", {
+        method: "PUT",
+        cookie,
+        headers,
+        json: { currentPassword: `WrongPassword#${i}`, newPassword: "ValidNewPassword#2030" },
+      });
+      expect(res.status).toBe(401);
+    }
+
+    const blocked = await req("/api/super/password", {
+      method: "PUT",
+      cookie,
+      headers,
+      json: { currentPassword: "WrongPassword#11", newPassword: "ValidNewPassword#2030" },
+    });
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect((await blocked.json()).error).toBe("RATE_LIMITED");
+  });
 });

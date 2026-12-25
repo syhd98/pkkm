@@ -76,11 +76,12 @@ export async function checkLoginAllowed(db, ipHash, scope, username, nowMs = Dat
   };
 }
 
-function buildLockingUpsert(db, key, nowMs, maxAttempts, lockMs) {
+function buildLockingUpsert(db, key, nowMs, maxAttempts, lockMs, windowMs = RATE_LIMIT_WINDOW_MS) {
+  const initialLockedUntil = maxAttempts <= 1 ? nowMs + lockMs : 0;
   return db
     .prepare(
       `INSERT INTO login_rate_limits (rate_key, attempts, window_started_at, locked_until)
-       VALUES (?, 1, ?, 0)
+       VALUES (?, 1, ?, ?)
        ON CONFLICT(rate_key) DO UPDATE SET
          attempts = CASE
            WHEN (? - login_rate_limits.window_started_at) >= ? THEN 1
@@ -92,7 +93,7 @@ function buildLockingUpsert(db, key, nowMs, maxAttempts, lockMs) {
          END,
          locked_until = CASE
            WHEN (? - login_rate_limits.window_started_at) >= ? THEN
-             CASE WHEN login_rate_limits.locked_until > ? THEN login_rate_limits.locked_until ELSE 0 END
+             CASE WHEN login_rate_limits.locked_until > ? THEN login_rate_limits.locked_until ELSE ? END
            WHEN (login_rate_limits.attempts + 1) >= ? THEN ?
            ELSE login_rate_limits.locked_until
          END`
@@ -100,14 +101,16 @@ function buildLockingUpsert(db, key, nowMs, maxAttempts, lockMs) {
     .bind(
       key,
       nowMs,
+      initialLockedUntil,
       nowMs,
-      RATE_LIMIT_WINDOW_MS,
+      windowMs,
       nowMs,
-      RATE_LIMIT_WINDOW_MS,
+      windowMs,
       nowMs,
       nowMs,
-      RATE_LIMIT_WINDOW_MS,
+      windowMs,
       nowMs,
+      initialLockedUntil,
       maxAttempts,
       nowMs + lockMs
     );
@@ -153,4 +156,50 @@ export async function clearLoginFailures(db, ipHash, scope, username) {
     .prepare("DELETE FROM login_rate_limits WHERE rate_key = ?")
     .bind(ipUserKey)
     .run();
+}
+
+/**
+ * Checks and consumes a general action rate-limit bucket backed by login_rate_limits.
+ * Allows `maxAttempts` calls within `windowMs`; subsequent calls return allowed=false with retryAfterSec.
+ */
+export async function checkAndConsumeActionLimit(
+  db,
+  rateKey,
+  { maxAttempts = 10, windowMs = 60_000, lockMs = 60_000 } = {},
+  nowMs = Date.now()
+) {
+  const key = String(rateKey ?? "").trim();
+  const row = await db
+    .prepare(
+      `SELECT attempts, window_started_at, locked_until
+       FROM login_rate_limits
+       WHERE rate_key = ?`
+    )
+    .bind(key)
+    .first();
+
+  if (row && Number(row.locked_until || 0) > nowMs) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((Number(row.locked_until) - nowMs) / 1000)),
+    };
+  }
+
+  if (
+    row &&
+    nowMs - Number(row.window_started_at || 0) < windowMs &&
+    Number(row.attempts || 0) >= maxAttempts
+  ) {
+    await db
+      .prepare("UPDATE login_rate_limits SET locked_until = ? WHERE rate_key = ?")
+      .bind(nowMs + lockMs, key)
+      .run();
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil(lockMs / 1000)),
+    };
+  }
+
+  await buildLockingUpsert(db, key, nowMs, maxAttempts, lockMs, windowMs).run();
+  return { allowed: true, retryAfterSec: 0 };
 }

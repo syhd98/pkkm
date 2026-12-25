@@ -110,6 +110,9 @@ function showToast(message, variant = "success") {
 
 async function apiFetch(path, options = {}) {
   const headers = new Headers(options.headers || {});
+  if (!headers.has("X-Requested-With")) {
+    headers.set("X-Requested-With", "PKKM");
+  }
   let body = options.body;
   if (options.json !== undefined) {
     headers.set("Content-Type", "application/json");
